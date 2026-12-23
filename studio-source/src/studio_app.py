@@ -687,7 +687,7 @@ class Studio:
             try:
                 if self.asset_api.render_busy():
                     return web.json_response({"error":"Finish or cancel active renders before deleting media."},status=409)
-                await asyncio.to_thread(self.asset_api.delete_existing,"output",filename)
+                await self.asset_api.deletion_thread(self.asset_api.delete_existing,"output",filename)
             except ValueError as error:
                 return web.json_response({"error":str(error)},status=409)
             except OSError as error:
@@ -780,7 +780,11 @@ class Studio:
                     path = self.saved_image_path(image["filename"])
                     bundle.write(path, path.name)
             return buffer.getvalue()
-        return web.Response(body=await asyncio.to_thread(archive), content_type="application/zip",
+        try:
+            body = await asyncio.to_thread(archive)
+        except (FileNotFoundError, web.HTTPNotFound):
+            return web.json_response({"error": "History changed during download. Refresh History and try again."}, status=409)
+        return web.Response(body=body, content_type="application/zip",
                             headers={"Content-Disposition": f'attachment; filename="fibo-batch-{run["id"][:10]}.zip"'})
 
     async def draft_upload(self, request):

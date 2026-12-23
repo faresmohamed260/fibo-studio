@@ -240,8 +240,8 @@
     "sha256": "fd7a9b9375e84e6c072ac39950a73b4415b7138d370685c98f260404d3a56e98"
   },
   "src/asset_library.py": {
-    "bytes": 32929,
-    "sha256": "238cee8a2ae3c7b59ab7c08fc9cbd852d84e449dba24871cd9dd791b8fa19bdc"
+    "bytes": 41808,
+    "sha256": "c35b7b3b85a0f673af4d8e5f30c68e697cbbd0bcd2fdf879e7d0bf9bbe8731fb"
   },
   "src/bootstrap.py": {
     "bytes": 1142,
@@ -290,6 +290,10 @@
   "src/mask_feather.py": {
     "bytes": 4471,
     "sha256": "100b7af1af9a2ebda4b4591d41c58d9d3b1d69a28e30ac29bb29b6e0cb4a53bd"
+  },
+  "src/media_deletion.py": {
+    "bytes": 3410,
+    "sha256": "f1d70113bab94e1dd226a923c2a00234a37f97c45f85f361319b8d035ca46111"
   },
   "src/object_separation.py": {
     "bytes": 4011,
@@ -344,8 +348,8 @@
     "sha256": "a8a262db99b59b4ab573feaf4adad99b1d3916220e83211c12bfd4865d203aa0"
   },
   "src/studio_app.py": {
-    "bytes": 61272,
-    "sha256": "dd2120b28b4394983a36bc5318612dbf6fada38b4c05ec83a29f31e6759d28f9"
+    "bytes": 61507,
+    "sha256": "625021d48bd0cd801120515696ce34360cc315a2e8f4420a096ebb9abd95bfe0"
   },
   "src/studio_logging.py": {
     "bytes": 3266,

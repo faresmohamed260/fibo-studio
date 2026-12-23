@@ -4,6 +4,8 @@ import hashlib
 import tempfile
 import zipfile
 import asyncio
+import logging
+import sqlite3
 import json
 import os
 import re
@@ -16,6 +18,7 @@ from urllib.parse import quote
 
 from aiohttp import web
 from PIL import Image, ImageOps
+from media_deletion import DeletionJournal
 
 MAX_UPLOAD = 24 * 1024 * 1024
 MAX_PIXELS = 32_000_000
@@ -169,16 +172,20 @@ class ExistingMedia:
                 tmp.unlink(missing_ok=True)
 
     def delete_file(self, kind, filename):
+        # Caller serializes reference validation and this unlink with project saves.
         with self.lock:
             path = self.path(kind, filename)
             stat = path.stat()
-            key = hashlib.sha256(f"{kind}:{filename}:{stat.st_size}:{stat.st_mtime_ns}".encode()).hexdigest()
-            # Original is actually unlinked. Generated thumbnail is not retained.
             path.unlink()
+            return {"removed": True, "retained_file": False, "bytes": stat.st_size}
+
+    def cleanup_deleted(self, kind, filename, size, mtime_ns):
+        # Called from a durable intent, also safe after process interruption.
+        with self.lock:
+            key = hashlib.sha256(f"{kind}:{filename}:{size}:{mtime_ns}".encode()).hexdigest()
             working_marker(self.roots[kind], filename).unlink(missing_ok=True)
             (self.cache / (key + ".png")).unlink(missing_ok=True)
             self.forget_hidden(kind + ":" + filename)
-            return {"removed": True, "retained_file": False, "bytes": stat.st_size}
 
 
     def path(self, kind, filename):
@@ -258,6 +265,13 @@ class AssetAPI:
         self.favorites_lock = threading.RLock()
         self.albums_path = store.root / "albums.json"
         self.albums_lock = threading.RLock()
+        self.deletion_lock = threading.RLock()
+        self.deletion_journal = DeletionJournal(store.root)
+        try:
+            self.recover_deletions()
+        except (OSError, ValueError) as exc:
+            logging.getLogger(__name__).warning('Pending media deletion needs recovery: %s', type(exc).__name__)
+
 
     def register(self, app):
         base = "/local/assets"
@@ -282,10 +296,30 @@ class AssetAPI:
             web.post(one + "/source", self.source),
         ])
 
-    async def call(self, fn, *args, status=200, **kwargs):
-        import asyncio
+    async def deletion_thread(self,fn,*args,**kwargs):
+        # A disconnected client must not release the History owner while a
+        # background deletion thread is still modifying files and metadata.
+        task=asyncio.create_task(asyncio.to_thread(fn,*args,**kwargs))
+        cancelled=False
+        while not task.done():
+            try:
+                await asyncio.shield(task)
+            except asyncio.CancelledError:
+                cancelled=True
+            except Exception:
+                break
+        if cancelled:
+            try:
+                task.result()
+            except Exception as exc:
+                logging.getLogger(__name__).warning("Media deletion interrupted: %s",type(exc).__name__)
+            raise asyncio.CancelledError
+        return task.result()
+
+    async def call(self, fn, *args, status=200, finish_mutation=False, **kwargs):
         try:
-            result = await asyncio.to_thread(fn, *args, **kwargs)
+            worker=self.deletion_thread if finish_mutation else asyncio.to_thread
+            result = await worker(fn, *args, **kwargs)
             return web.json_response(result, status=status, headers={"Cache-Control": "no-store"})
         except FileNotFoundError as e:
             return web.json_response({"error": str(e)}, status=404)
@@ -476,7 +510,7 @@ class AssetAPI:
         async with self.studio.history_lock:
             if self.render_busy():
                 return web.json_response({"error":"Finish or cancel active renders before deleting media."},status=409)
-            return await self.call(self.delete_existing, request.match_info["collection"], request.match_info["filename"])
+            return await self.call(self.delete_existing, request.match_info["collection"], request.match_info["filename"], finish_mutation=True)
 
     @staticmethod
     def selection(data):
@@ -525,59 +559,200 @@ class AssetAPI:
             return any(AssetAPI.contains_filename(v,filename) for v in value.values())
         return False
 
-    def delete_existing(self, kind, filename):
-        # Hold the same write transaction used by workspace saves, so a file
-        # cannot disappear between snapshot validation and its commit.
-        with self.studio.project_store.connection(True) as c:
-            media_path = self.media.path(kind,filename)
-            for row in c.execute("SELECT snapshot FROM studio_workspace_revisions"):
-                if self.contains_filename(json.loads(row[0]),filename):
-                    raise ValueError("This image is used by a saved project or its revisions. Delete the project or keep the image.")
-            updates=[]
-            for path in self.studio.asset_history_root.glob("*.json"):
-                run=json.loads(path.read_text(encoding="utf-8"))
-                visible=[i for i in run.get("images",[]) if not i.get("removed")]
-                if kind=="upload":
-                    if visible and (self.contains_filename(run.get("settings",{}),filename) or any(self.contains_filename(i.get("settings",{}),filename) for i in visible)):
-                        raise ValueError("This image is an input to saved History. Delete the dependent results first.")
+    def _history_plan(self):
+        """Read History once outside the SQLite writer, under the deletion/history owner."""
+        plan={}
+        for path in self.studio.asset_history_root.glob("*.json"):
+            run=json.loads(path.read_text(encoding="utf-8"))
+            if (not ID.fullmatch(path.stem) or not isinstance(run,dict) or run.get("id") != path.stem or
+                    not isinstance(run.get("images"),list) or any(not isinstance(image,dict) for image in run["images"])):
+                raise ValueError("Saved History is invalid. Media was not deleted.")
+            plan[path.stem]=(run,path.stat())
+        return plan
+
+    def _history_targets(self,kind,filename,plan):
+        affected=[]
+        for rid,(run,_) in plan.items():
+            visible=[image for image in run["images"] if not image.get("removed")]
+            if kind=="upload":
+                if visible and (self.contains_filename(run.get("settings",{}),filename) or
+                        any(self.contains_filename(image.get("settings",{}),filename) for image in visible)):
+                    raise ValueError("This image is an input to saved History. Delete the dependent results first.")
+            elif any(image.get("filename")==filename for image in visible):
+                affected.append(rid)
+        return affected
+
+    def _project_references(self,c,names):
+        protected=set()
+        for row in c.execute("SELECT snapshot FROM studio_workspace_revisions"):
+            snapshot=json.loads(row[0])
+            protected.update(name for name in names-protected if self.contains_filename(snapshot,name))
+        return protected
+
+    @staticmethod
+    def _data_version(c):
+        return c.execute("PRAGMA data_version").fetchone()[0]
+
+    def _finalize_deletion(self,record,plan=None):
+        kind,filename=record["kind"],record["name"]
+        if kind=="saved":
+            # The library store atomically renames before removing the directory.
+            tomb=self.store.root/(".deleted-"+filename)
+            if tomb.exists():
+                if tomb.is_symlink() or tomb.is_junction() or not tomb.is_dir():
+                    raise ValueError("Invalid saved asset deletion directory.")
+                shutil.rmtree(tomb)
+            self.clean_memberships(filename)
+        else:
+            for rid in record["runs"]:
+                path=self.studio.asset_history_root/(rid+".json")
+                if plan is not None and rid in plan:
+                    run,stat=plan[rid]
+                elif path.is_file():
+                    run,stat=json.loads(path.read_text(encoding="utf-8")),path.stat()
                 else:
-                    matched=[i for i in visible if i.get("filename")==filename]
-                    if matched:
-                        original=json.loads(json.dumps(run))
-                        for i in matched:i["removed"]=True
-                        updates.append((path,original,run,path.stat()))
-            written=[]
+                    # A run already removed from History has no remaining references.
+                    continue
+                if (not isinstance(run,dict) or run.get("id")!=rid or not isinstance(run.get("images"),list) or
+                        any(not isinstance(image,dict) for image in run["images"])):
+                    raise ValueError("Saved History needs recovery before media deletion.")
+                revised=json.loads(json.dumps(run))
+                changed=False
+                for image in revised["images"]:
+                    if image.get("filename")==filename and not image.get("removed"):
+                        image["removed"]=True
+                        changed=True
+                if changed:
+                    self.studio.save_history(revised,stat)
+                if plan is not None:
+                    plan[rid]=(revised,stat)
+            self.media.cleanup_deleted(kind,filename,record["size"],record["mtime_ns"])
+            self.clean_memberships(kind+":"+filename)
+        self.deletion_journal.finish(record)
+
+    def recover_deletions(self):
+        """Never delete an existing original as part of recovery.
+
+        Intents are published before unlink/rename. No History or membership
+        mutation precedes that boundary. If an original still exists, the
+        removal did not happen; keep it. If absent, finish metadata and cleanup.
+        """
+        with self.deletion_lock:
+            for record in self.deletion_journal.pending():
+                kind,name=record["kind"],record["name"]
+                if kind=="saved":
+                    original=self.store.root/name
+                else:
+                    original=self.media.roots[kind]/name
+                if os.path.lexists(original):
+                    # A replaced/redirected original is not evidence that the
+                    # interrupted unlink failed. Leave the record for review.
+                    if original.is_symlink() or original.is_junction():
+                        raise ValueError("A pending deletion target changed. Media was not deleted.")
+                    if kind=="saved":
+                        if (self.store.root/(".deleted-"+name)).exists():
+                            raise ValueError("A pending saved asset deletion needs recovery.")
+                    else:
+                        stat=original.stat()
+                        if (stat.st_size,stat.st_mtime_ns)!=(record["size"],record["mtime_ns"]):
+                            raise ValueError("A pending deletion target changed. Media was not deleted.")
+                    # Do not make an unrequested second attempt to remove a file.
+                    self.deletion_journal.finish(record)
+                else:
+                    self._finalize_deletion(record)
+
+    def _delete_planned(self,kind,filename,plan,c,reference_names,reference_cache):
+        path=self.media.path(kind,filename)
+        stat=path.stat()
+        affected=self._history_targets(kind,filename,plan)
+        # Same connection is essential: data_version is a per-connection token.
+        # Any other commit between discovery and the writer invalidates the
+        # read view. Replan outside the writer rather than trusting stale data.
+        for _ in range(5):
+            version=self._data_version(c)
+            if reference_cache.get("version")!=version:
+                protected=self._project_references(c,reference_names)
+                reference_cache.update(version=version,protected=protected)
             try:
-                for path,original,run,stat in updates:
-                    self.studio.save_history(run,stat)
-                    written.append((original,stat))
-                result=self.media.delete_file(kind,filename)
-            except OSError:
-                if media_path.exists():
-                    for original,stat in reversed(written):self.studio.save_history(original,stat)
+                c.execute("BEGIN IMMEDIATE")
+            except sqlite3.OperationalError as exc:
+                if "locked" in str(exc).lower() or "busy" in str(exc).lower():
+                    raise ValueError("Projects are busy. Try deleting this image again.") from exc
                 raise
-        self.clean_memberships(kind+":"+filename)
-        return result
-
-    def delete_saved(self, aid):
-        self.store.delete(aid)
-        self.clean_memberships(aid)
-        return {"removed": True, "retained_file": False}
-
-    def remove_selected(self, ids):
-        removed, errors = [], []
-        for aid in ids:
             try:
-                self.resolve_selected(aid)
-                if ID.fullmatch(aid):
-                    self.delete_saved(aid)
-                else:
-                    kind, _, filename = aid.partition(":")
-                    self.delete_existing(kind, filename)
-                removed.append(aid)
-            except (OSError, ValueError) as e:
-                errors.append({"id": aid, "error": str(e)})
-        return {"removed": removed, "errors": errors}
+                if self._data_version(c)!=version:
+                    c.rollback()
+                    reference_cache.clear()
+                    continue
+                if filename in reference_cache["protected"]:
+                    raise ValueError("This image is used by a saved project or its revisions. Delete the project or keep the image.")
+                current=path.stat()
+                if (current.st_size,current.st_mtime_ns,current.st_ino)!=(stat.st_size,stat.st_mtime_ns,stat.st_ino):
+                    raise ValueError("This image changed. Refresh the Library and try again.")
+                record=self.deletion_journal.begin(kind,filename,runs=affected,size=stat.st_size,mtime_ns=stat.st_mtime_ns)
+                try:
+                    result=self.media.delete_file(kind,filename)
+                except (OSError,ValueError):
+                    if path.exists():
+                        self.deletion_journal.finish(record)
+                    raise
+                c.commit()
+            except BaseException:
+                c.rollback()
+                raise
+            # No SQLite writer is held during History/album/thumbnail I/O.
+            self._finalize_deletion(record,plan)
+            return result
+        raise ValueError("Projects changed while this image was being checked. Try deleting it again.")
+
+    def delete_existing(self,kind,filename):
+        with self.deletion_lock:
+            self.recover_deletions()
+            plan=self._history_plan()
+            with self.studio.project_store.connection(transaction=False) as c:
+                return self._delete_planned(kind,filename,plan,c,{filename},{})
+
+    def delete_saved(self,aid):
+        with self.deletion_lock:
+            self.recover_deletions()
+            original=self.store.directory(aid)
+            record=self.deletion_journal.begin("saved",aid)
+            try:
+                self.store.delete(aid)
+            except (OSError,ValueError):
+                if original.exists():
+                    self.deletion_journal.finish(record)
+                raise
+            self._finalize_deletion(record)
+            return {"removed":True,"retained_file":False}
+
+    def remove_selected(self,ids):
+        removed,errors=[],[]
+        names={aid.partition(":")[2] for aid in ids if not ID.fullmatch(aid)}
+        with self.deletion_lock, self.studio.project_store.connection(transaction=False) as c:
+            plan=None
+            reference_cache={}
+            for aid in ids:
+                try:
+                    self.recover_deletions()
+                    self.resolve_selected(aid)
+                    if ID.fullmatch(aid):
+                        self.delete_saved(aid)
+                    else:
+                        kind,_,filename=aid.partition(":")
+                        if plan is None:
+                            plan=self._history_plan()
+                        self._delete_planned(kind,filename,plan,c,names,reference_cache)
+                    removed.append(aid)
+                except (OSError,ValueError) as e:
+                    errors.append({"id":aid,"error":str(e)})
+                    # A partially finalized deletion may change History during
+                    # recovery. Rebuild discovery before another item uses it.
+                    if any(self.deletion_journal.root.glob("*.json")):
+                        plan=None
+                        reference_cache.clear()
+            return {"removed":removed,"errors":errors}
+
 
     async def batch_delete(self, request):
         try:
@@ -585,7 +760,7 @@ class AssetAPI:
             async with self.studio.history_lock:
                 if self.render_busy():
                     return web.json_response({"error":"Finish or cancel active renders before deleting media."},status=409)
-                return await self.call(self.remove_selected, ids)
+                return await self.call(self.remove_selected, ids, finish_mutation=True)
         except (ValueError, TypeError) as e:
             return web.json_response({"error": str(e)}, status=400)
 
@@ -699,7 +874,7 @@ class AssetAPI:
             return web.json_response({"error": str(e)}, status=400)
 
     async def delete(self, request):
-        return await self.call(self.delete_saved, request.match_info["aid"])
+        return await self.call(self.delete_saved, request.match_info["aid"], finish_mutation=True)
 
     async def source(self, request):
         return await self.call(self.store.import_source, request.match_info["aid"])
