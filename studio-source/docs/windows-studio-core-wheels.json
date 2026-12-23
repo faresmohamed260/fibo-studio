@@ -1,0 +1,102 @@
+{
+  "schema_version": 1,
+  "qa_run": 50637654096,
+  "wheels": [
+    {
+      "filename": "aiohappyeyeballs-2.4.6-py3-none-any.whl",
+      "sha256": "147ec992cf873d74f5062644332c539fcd42956dc69453fe5204195e560517e1",
+      "bytes": 14543,
+      "source": "https://files.pythonhosted.org/packages/44/4c/03fb05f56551828ec67ceb3665e5dc51638042d204983a03b0a1541475b6/aiohappyeyeballs-2.4.6-py3-none-any.whl"
+    },
+    {
+      "filename": "aiohttp-3.11.12-cp312-cp312-win_amd64.whl",
+      "sha256": "54775858c7f2f214476773ce785a19ee81d1294a6bedc5cc17225355aab74802",
+      "bytes": 437860,
+      "source": "https://files.pythonhosted.org/packages/3d/63/5eca549d34d141bcd9de50d4e59b913f3641559460c739d5e215693cb54a/aiohttp-3.11.12-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "aiosignal-1.3.2-py2.py3-none-any.whl",
+      "sha256": "45cde58e409a301715980c2b01d0c28bdde3770d8290b5eb2173759d9acb31a5",
+      "bytes": 7597,
+      "source": "https://files.pythonhosted.org/packages/ec/6a/bc7e17a3e87a2985d3e8f4da4cd0f481060eb78fb08596c42be62c90a4d9/aiosignal-1.3.2-py2.py3-none-any.whl"
+    },
+    {
+      "filename": "attrs-25.1.0-py3-none-any.whl",
+      "sha256": "c75a69e28a550a7e93789579c22aa26b0f5b83b75dc4e08fe092980051e1090a",
+      "bytes": 63152,
+      "source": "https://files.pythonhosted.org/packages/fc/30/d4986a882011f9df997a55e6becd864812ccfcd821d64aac8570ee39f719/attrs-25.1.0-py3-none-any.whl"
+    },
+    {
+      "filename": "certifi-2025.1.31-py3-none-any.whl",
+      "sha256": "ca78db4565a652026a4db2bcdf68f2fb589ea80d0be70e03929ed730746b84fe",
+      "bytes": 166393,
+      "source": "https://files.pythonhosted.org/packages/38/fc/bce832fd4fd99766c04d1ee0eead6b0ec6486fb100ae5e74c1d91292b982/certifi-2025.1.31-py3-none-any.whl"
+    },
+    {
+      "filename": "charset_normalizer-3.4.1-cp312-cp312-win_amd64.whl",
+      "sha256": "6ff8a4a60c227ad87030d76e99cd1698345d4491638dfa6673027c48b3cd395f",
+      "bytes": 102785,
+      "source": "https://files.pythonhosted.org/packages/21/5b/1b390b03b1d16c7e382b561c5329f83cc06623916aab983e8ab9239c7d5c/charset_normalizer-3.4.1-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "frozenlist-1.5.0-cp312-cp312-win_amd64.whl",
+      "sha256": "8969190d709e7c48ea386db202d708eb94bdb29207a1f269bab1196ce0dcca1f",
+      "bytes": 51329,
+      "source": "https://files.pythonhosted.org/packages/b1/56/4e45136ffc6bdbfa68c29ca56ef53783ef4c2fd395f7cbf99a2624aa9aaa/frozenlist-1.5.0-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "idna-3.10-py3-none-any.whl",
+      "sha256": "946d195a0d259cbba61165e88e65941f16e9b36ea6ddb97f00452bae8b1287d3",
+      "bytes": 70442,
+      "source": "https://files.pythonhosted.org/packages/76/c6/c88e154df9c4e1a2a66ccf0005a88dfb2650c1dffb6f5ce603dfbd452ce3/idna-3.10-py3-none-any.whl"
+    },
+    {
+      "filename": "multidict-6.1.0-cp312-cp312-win_amd64.whl",
+      "sha256": "188215fc0aafb8e03341995e7c4797860181562380f81ed0a87ff455b70bf1f1",
+      "bytes": 28529,
+      "source": "https://files.pythonhosted.org/packages/a3/bf/f332a13486b1ed0496d624bcc7e8357bb8053823e8cd4b9a18edc1d97e73/multidict-6.1.0-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "numpy-2.2.6-cp312-cp312-win_amd64.whl",
+      "sha256": "c1f9540be57940698ed329904db803cf7a402f3fc200bfe599334c9bd84a40b2",
+      "bytes": 12614190,
+      "source": "https://files.pythonhosted.org/packages/36/fa/8c9210162ca1b88529ab76b41ba02d433fd54fecaf6feb70ef9f124683f1/numpy-2.2.6-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "pillow-12.1.0-cp312-cp312-win_amd64.whl",
+      "sha256": "d70534cea9e7966169ad29a903b99fc507e932069a881d0965a1a84bb57f6c6d",
+      "bytes": 7033406,
+      "source": "https://files.pythonhosted.org/packages/a7/87/90b358775a3f02765d87655237229ba64a997b87efa8ccaca7dd3e36e7a7/pillow-12.1.0-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "propcache-0.2.1-cp312-cp312-win_amd64.whl",
+      "sha256": "c214999039d4f2a5b2073ac506bba279945233da8c786e490d411dfc30f855c1",
+      "bytes": 44117,
+      "source": "https://files.pythonhosted.org/packages/3b/77/a92c3ef994e47180862b9d7d11e37624fb1c00a16d61faf55115d970628b/propcache-0.2.1-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "requests-2.32.3-py3-none-any.whl",
+      "sha256": "70761cfe03c773ceb22aa2f671b4757976145175cdfca038c02654d061d6dcc6",
+      "bytes": 64928,
+      "source": "https://files.pythonhosted.org/packages/f9/9b/335f9764261e915ed497fcdeb11df5dfd6f7bf257d4a6a2a686d80da4d54/requests-2.32.3-py3-none-any.whl"
+    },
+    {
+      "filename": "scipy-1.17.0-cp312-cp312-win_amd64.whl",
+      "sha256": "0937a0b0d8d593a198cededd4c439a0ea216a3f36653901ea1f3e4be949056f8",
+      "bytes": 36328121,
+      "source": "https://files.pythonhosted.org/packages/92/ce/672ed546f96d5d41ae78c4b9b02006cedd0b3d6f2bf5bb76ea455c320c28/scipy-1.17.0-cp312-cp312-win_amd64.whl"
+    },
+    {
+      "filename": "urllib3-1.26.20-py2.py3-none-any.whl",
+      "sha256": "0ed14ccfbf1c30a9072c7ca157e4319b70d65f623e91e7b32fadb2853431016e",
+      "bytes": 144225,
+      "source": "https://files.pythonhosted.org/packages/33/cf/8435d5a7159e2a9c83a95896ed596f68cf798005fe107cc655b5c5c14704/urllib3-1.26.20-py2.py3-none-any.whl"
+    },
+    {
+      "filename": "yarl-1.18.3-cp312-cp312-win_amd64.whl",
+      "sha256": "7e2ee16578af3b52ac2f334c3b1f92262f47e02cc6193c598502bd46f5cd1477",
+      "bytes": 90399,
+      "source": "https://files.pythonhosted.org/packages/34/45/0e055320daaabfc169b21ff6174567b2c910c45617b0d79c68d7ab349b02/yarl-1.18.3-cp312-cp312-win_amd64.whl"
+    }
+  ]
+}

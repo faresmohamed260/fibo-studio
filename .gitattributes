@@ -1,0 +1,2 @@
+# Keep hashed Studio release source byte-exact across Git checkouts.
+studio-source/** -text

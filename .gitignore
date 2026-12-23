@@ -1,0 +1,17 @@
+# App-owned generated files and local QA settings
+/app/
+/runtime/
+/cache/
+/payload/
+/temp/
+/local-qa.json
+/.env/
+/.venv/
+/venv/
+/env/
+/data/
+/logs/
+__pycache__/
+*.pyc
+*.log
+/local-launch.json

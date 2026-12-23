@@ -1,0 +1,522 @@
+{
+  "docs/first-run-ai-support-manifest.json": {
+    "bytes": 4348,
+    "sha256": "bf39e99cbdb844b4a4a9d5563abb1e99308c87e89cc39444af594e5ecec0b816"
+  },
+  "docs/first-run-mirror-coverage-qa.json": {
+    "bytes": 46071,
+    "sha256": "c5c0c934250b9e1451a86080b8fdb039ce2a997aa5c3d805c46610c7e7a4f467"
+  },
+  "docs/first-run-model-manifest.json": {
+    "bytes": 13235,
+    "sha256": "35b90446a846ceeba00220704e6dfa8e7fa8db93da1e1ec73575255e8da6737a"
+  },
+  "docs/first-run-model-mirror-license-bundle.txt": {
+    "bytes": 14204,
+    "sha256": "da578c9f2a82ca330b904891665c583b0bbfb2f0479bfd3b72f01ae98f5caae8"
+  },
+  "docs/first-run-runtime-sources.json": {
+    "bytes": 1300,
+    "sha256": "6f7802ebb05dd044bd1a1b994a7088da6f432f10ca82559ffbc48f39b78c70e3"
+  },
+  "docs/setup-custom-nodes.zip": {
+    "bytes": 112566,
+    "sha256": "e2b272787000d81fc44ec6c1ee5bee84198e8a39c9ca2cd2df2a1f2f8e6469c2"
+  },
+  "docs/windows-ai-build-inputs.json": {
+    "bytes": 1498,
+    "sha256": "5ad4b7111f489f9154ee490780d2d0a34c349ce37b21c03abb5266ab0c773365"
+  },
+  "docs/windows-ai-qa-wheel-hashes.sha256": {
+    "bytes": 10574,
+    "sha256": "054d4624baa282d4a71b3a231d64cccd826498f160fe14971e99dc2e7c9af177"
+  },
+  "docs/windows-ai-wheel-sources.json": {
+    "bytes": 37725,
+    "sha256": "ea8f3606b8262087224e26d63239fe192dedf7a5cac0b39efc5b40c816d4ec2b"
+  },
+  "docs/windows-studio-core-wheels.json": {
+    "bytes": 5650,
+    "sha256": "93c6579358e6eaa7d7dde608d752ef010c8b8dff3711fe9b8d4f9cb5cdb9a33d"
+  },
+  "requirements-studio.lock": {
+    "bytes": 65064,
+    "sha256": "d505265b480b7448cdd6d47be712e7bcd7b39c3052d9bbb852eeaaec1da16c71"
+  },
+  "runtime/vgl_vendor/boltons-26.2.0.dist-info/METADATA": {
+    "bytes": 6970,
+    "sha256": "eab839f3c5700b1b697f7f8b9d15a3da86e1844fded36f8ae24b42490dea8493"
+  },
+  "runtime/vgl_vendor/boltons-26.2.0.dist-info/licenses/LICENSE": {
+    "bytes": 1497,
+    "sha256": "c301912653a8d8c99eab6212aa3aea8d164ea249d8ad53c941e0558a0a5ac1e3"
+  },
+  "runtime/vgl_vendor/boltons/__init__.py": {
+    "bytes": 22,
+    "sha256": "f8a0ab78920d0c3727dd3eddae099dcb06191c85efd3ff457224ff87a97f8bb5"
+  },
+  "runtime/vgl_vendor/boltons/iterutils.py": {
+    "bytes": 59341,
+    "sha256": "7fb67f49dc1d895051549b523c2e21161e3c1f4e21590fa7fd09039386d08510"
+  },
+  "runtime/vgl_vendor/boltons/typeutils.py": {
+    "bytes": 5814,
+    "sha256": "4da2b26d71386ee9010dfb52104e461ecba486ba5544a8cf50d9e26cd34e9c09"
+  },
+  "runtime/vgl_vendor/bria_vgl-0.10.2.dist-info/METADATA": {
+    "bytes": 9427,
+    "sha256": "9ca637465750e04d13e4b1d691964d75de9adf0ea6232b7f4ac212bcfc974dfd"
+  },
+  "runtime/vgl_vendor/bria_vgl-0.10.2.dist-info/licenses/LICENSE": {
+    "bytes": 1064,
+    "sha256": "60c08a1e4aea66ef9bf4c054b78efe392f09b8d38e5cf31472dbf104e193c779"
+  },
+  "runtime/vgl_vendor/bria_vgl/__init__.py": {
+    "bytes": 134,
+    "sha256": "6bf3938f3eea364582c4d6781baaba272cb0654a7527e19567cd6e406a0cb45c"
+  },
+  "runtime/vgl_vendor/bria_vgl/_version.py": {
+    "bytes": 209,
+    "sha256": "b0674d8a0de876c7c57bf77713f391a3356c3d032fc5dd64e4392eb33a1d936b"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/__init__.py": {
+    "bytes": 156,
+    "sha256": "1546da06ce6bad537cc1f8c67a4fd00748f9c1bf5c027c7c7f91282e6bd340b5"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/__init__.py": {
+    "bytes": 336,
+    "sha256": "4a5350636a37d06c72e4ac9cc115fb1faec10e87a63bea4373b2559a9a52e3cc"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/input_schema/edit.txt": {
+    "bytes": 5719,
+    "sha256": "765282860f5d94a540819e025eb774e7f8a97915b27af2ead858d5aef7545756"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/input_schema/edit_multi_ref.txt": {
+    "bytes": 5811,
+    "sha256": "25ee40aa2361110536aab304b9f6bbaad91f864d787eff927821b89730b66f18"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/input_schema/generate.txt": {
+    "bytes": 5016,
+    "sha256": "db393285fb7c2bcdbe37ee2715d264d83808ba94ee32dc06a436502aa8c9635d"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/input_schema/inpaint.txt": {
+    "bytes": 5707,
+    "sha256": "fab32aa75b1712bea7127d298b292bd08e778082a9d35eab05976e408a21944a"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/input_schema/inspire.txt": {
+    "bytes": 5168,
+    "sha256": "a2e6423456b77498ecae270ae515817d9f863ffa3d8d5bb42713d3db26e3ca64"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/model.py": {
+    "bytes": 293,
+    "sha256": "d34aca021aa202b459aa22cfe47863cd9909f4ed42daaeb0b63e4853dd3e25d9"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/output_schema/edit.json": {
+    "bytes": 4474,
+    "sha256": "ce31666d4c0cceb288fa7a670590a0cf35a8f0f6f1c64a322d273644b87f211c"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/output_schema/generate.json": {
+    "bytes": 4394,
+    "sha256": "4b7bb5fdf424b985c08809d3e264dae3d38ae64b039054a85c3075ad6dec65f3"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/payloads.py": {
+    "bytes": 5509,
+    "sha256": "51099fbeb68dea72ce1ded6736f08da2625312f74351bd7b6e0968e6daecf19b"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/caption/final_prompt.txt": {
+    "bytes": 99,
+    "sha256": "a7f743e19bcfa949ebf21186cfb34fee7124235ea250048291c1f6db737dd065"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/caption/system_prompt.txt": {
+    "bytes": 1057,
+    "sha256": "4c51ed0b1c3573866e9a8aeb3896a9ae0025b20d79d343982670ce009bc8f092"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image/final_prompt.txt": {
+    "bytes": 378,
+    "sha256": "d51e9ded5c82b2869ea474265a9e90d6a7ff50b63174831c2011cd50e47c18b5"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image/system_prompt.txt": {
+    "bytes": 7537,
+    "sha256": "e2cf1b4418387d05b14647dcac6553587a074f63f003aec9bf7ec2310124817e"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image_input_vgl/final_prompt.txt": {
+    "bytes": 465,
+    "sha256": "b84aead9513f205f8ba2084678f90dc2f314649ffe92ca45d4efb9b712794f3a"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image_input_vgl/system_prompt.txt": {
+    "bytes": 9695,
+    "sha256": "87c9a82ac01affb330fbcab41ea172cfc5170297500a97b4bc07748f67e1bb1e"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image_mask/final_prompt.txt": {
+    "bytes": 458,
+    "sha256": "30718076121883364eaaa6e89a24eacecbee8489ed598321d642a5c51bdf99aa"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image_mask/system_prompt.txt": {
+    "bytes": 4704,
+    "sha256": "162f60f205421aeeefc6d6b6fabe8a507a41b5ae79c2e7999ddf12bd569b3831"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image_mask_input_vgl/final_prompt.txt": {
+    "bytes": 533,
+    "sha256": "b6f6d0c5b432b48a5ad12169a8814f68887c8484ba54b3946522fd538c30253e"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_image_mask_input_vgl/system_prompt.txt": {
+    "bytes": 6827,
+    "sha256": "ec4a92f06053b7677980026c3cc7fcd8f208a7413ff87fd685bd86bf0c60130c"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_multi_images/final_prompt.txt": {
+    "bytes": 439,
+    "sha256": "ea556037af0232403aaec36217fb028d76359195b2507cff635d452aa97e6eae"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_multi_images/system_prompt.txt": {
+    "bytes": 6933,
+    "sha256": "b4290dfb99724eb805ab360c4554a0c0591601a360cf16b3a79d61f511f1b180"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_multi_images_input_vgl/final_prompt.txt": {
+    "bytes": 527,
+    "sha256": "2d849af3ebda11dafd844413f2c11006dc2cfbc5aa2e593e1d3b39cb4e83133d"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/edit_multi_images_input_vgl/system_prompt.txt": {
+    "bytes": 8967,
+    "sha256": "21560376b6d4493394bc65b6887d44786efef2eaab01354ea689e2ba4ea9f04b"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/generate/final_prompt.txt": {
+    "bytes": 134,
+    "sha256": "a4466d16aef20ff2948d5fd674e056398074a32f1d5ed180ffb8cbea331499d4"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/generate/system_prompt.txt": {
+    "bytes": 2876,
+    "sha256": "17d6e531b20162ae7b640de14a5c0d1789b6c93c4d2acb9f59929b8ea38fa020"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/inspire/final_prompt.txt": {
+    "bytes": 387,
+    "sha256": "3fad56a9c3cff50d102da02852593c779c9097bb72c5eb3b98c983341940b1fc"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/inspire/system_prompt.txt": {
+    "bytes": 2434,
+    "sha256": "f69cc0646bbfc7b034c618631dba83922b704caa3e4baf23235dd140d4a9374b"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/refine/final_prompt.txt": {
+    "bytes": 281,
+    "sha256": "c8e607aecadaafdc238427d493d4e9cbaaecc0093fbc128e73364c4241e8f1d6"
+  },
+  "runtime/vgl_vendor/bria_vgl/dialects/thales/prompts/refine/system_prompt.txt": {
+    "bytes": 1953,
+    "sha256": "eb639c641fb6b1986d51a2c7f8a73df30703068cd5b88b250096c02ba61e0de0"
+  },
+  "runtime/vgl_vendor/bria_vgl/exceptions.py": {
+    "bytes": 1276,
+    "sha256": "37367afd209c2ef017dfeb18d0a4e930475fc9201e249277efa984187d7d41fd"
+  },
+  "runtime/vgl_vendor/bria_vgl/logging.py": {
+    "bytes": 756,
+    "sha256": "95834e46329830802575704a3ee27074d8d9f1b4775d7db4adb237bc77058705"
+  },
+  "runtime/vgl_vendor/bria_vgl/model.py": {
+    "bytes": 4569,
+    "sha256": "3e4d9ef34893e7f734874d0725a94319344e9e9e268de03c5296585cfcbbe486"
+  },
+  "runtime/vgl_vendor/bria_vgl/payload.py": {
+    "bytes": 2749,
+    "sha256": "a28a1ad5e07175d78bd16ff5b9d86cbfb662d1edaa52ebfc62226d62700f47af"
+  },
+  "runtime/vgl_vendor/bria_vgl/prompting.py": {
+    "bytes": 4084,
+    "sha256": "aa969684a8b2d9a3e2e92832cd2b7c43f718f19ba5bb2707a543e6d256552626"
+  },
+  "runtime/vgl_vendor/bria_vgl/py.typed": {
+    "bytes": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "runtime/vgl_vendor/bria_vgl/utils/__init__.py": {
+    "bytes": 91,
+    "sha256": "0b4079008314083937917d29b11353143a7299f04c26213d461cff8154debb9a"
+  },
+  "runtime/vgl_vendor/bria_vgl/utils/images.py": {
+    "bytes": 1014,
+    "sha256": "15b1ac98dc643ca999a77f8cafb7e5c043c05f17ee666149a16ed517c504ee43"
+  },
+  "runtime/vgl_vendor/manifest.json": {
+    "bytes": 5747,
+    "sha256": "fd7a9b9375e84e6c072ac39950a73b4415b7138d370685c98f260404d3a56e98"
+  },
+  "src/asset_library.py": {
+    "bytes": 32929,
+    "sha256": "238cee8a2ae3c7b59ab7c08fc9cbd852d84e449dba24871cd9dd791b8fa19bdc"
+  },
+  "src/bootstrap.py": {
+    "bytes": 1142,
+    "sha256": "384c75c0ef1868382fbcd2d2c31c39fd4c79615b9632fb03b94c50c302b33a80"
+  },
+  "src/comfy_backend.py": {
+    "bytes": 34427,
+    "sha256": "31044d53094297c3bb410261bda96ab0966cb86d00cbd1894c6a5d12d1b20948"
+  },
+  "src/comfy_child.py": {
+    "bytes": 3313,
+    "sha256": "d2941ee216807d379ebb43df446180771c11fc0876f088b408f7165b6b44f00f"
+  },
+  "src/comfy_model_recovery.py": {
+    "bytes": 1393,
+    "sha256": "237e2c0d02483b1eb9366a0bf68517bebde789256e7c47e2c493b44fd8a35612"
+  },
+  "src/decomposition.py": {
+    "bytes": 11972,
+    "sha256": "dfbf21befb291e417616cb1e6477dac54a91e511dd5b7c05a303a3b1dca60185"
+  },
+  "src/document_engine.py": {
+    "bytes": 7973,
+    "sha256": "93768763d54c1d0e56683742989f1f3b124d04076e9253f41648dc90d4af8555"
+  },
+  "src/gemini_settings.py": {
+    "bytes": 4457,
+    "sha256": "21ffec50374d1cf3b21e719667da1cb502f74e14b70ef79cb3f12c07d06f3aac"
+  },
+  "src/gemini_transport.py": {
+    "bytes": 5413,
+    "sha256": "2899e3bbec8ac785d11471b2488c39f12993a4b3d546e92d83619678dacf1bbd"
+  },
+  "src/gemini_vgl.py": {
+    "bytes": 2116,
+    "sha256": "610f4daf2f264b38a4d020bdc200604cab500c33ce39eb83fbf262cc218ffb97"
+  },
+  "src/kandinsky_backend.py": {
+    "bytes": 5333,
+    "sha256": "93e06796edc099231c86e98e0dee35bfe612481798c7020ee2fb89a0777e9259"
+  },
+  "src/local_pipeline.py": {
+    "bytes": 5733,
+    "sha256": "57e3be5c06a79824fd3b880a26d60434064d7f9c7c2f4302b98d772bf7d22088"
+  },
+  "src/mask_feather.py": {
+    "bytes": 4471,
+    "sha256": "100b7af1af9a2ebda4b4591d41c58d9d3b1d69a28e30ac29bb29b6e0cb4a53bd"
+  },
+  "src/object_separation.py": {
+    "bytes": 4011,
+    "sha256": "3fdb882d4a878b96bd2a30edec8e82563c77d0e7ce262b3c69eb1bccb360be41"
+  },
+  "src/outpainting.py": {
+    "bytes": 9896,
+    "sha256": "e539851b47d01112156507947e73d48a39d7e73ba391eb71b120c0d232095281"
+  },
+  "src/paths.py": {
+    "bytes": 2231,
+    "sha256": "1e0a3974afc60097fe4bfe721a5f683e29fcd393b6c7bac05b57c682e4a76f48"
+  },
+  "src/project_api.py": {
+    "bytes": 11929,
+    "sha256": "0d318b3879146a22fe0ee12e32a24e3ec0326004e489a3afa6dd3bc72abae5e7"
+  },
+  "src/project_backup.py": {
+    "bytes": 9557,
+    "sha256": "8557abfd20d6c5ab8698c5a2eebdb022e708e26ffedbbcfc8dcef51e7e031363"
+  },
+  "src/project_domain.py": {
+    "bytes": 4662,
+    "sha256": "eeea49ecf7bb8e3d6a1b5c3bdab03a7278be736672617ca28f869ec6e97ccce9"
+  },
+  "src/project_maintenance.py": {
+    "bytes": 6881,
+    "sha256": "662ee8fef289d9b3af859796f3d52bd0da317a998c584d3711f9ed5b2ac76b42"
+  },
+  "src/project_portability.py": {
+    "bytes": 5615,
+    "sha256": "65d289417acb2715dba071ad704b1ef81e9761e1e64d47315caa7aaa3f891b3f"
+  },
+  "src/project_store.py": {
+    "bytes": 13643,
+    "sha256": "52b6cbcfee55b5b3bc63f9c655084d3ba9a4bc0a792cc5c1f972a9dd956c9db1"
+  },
+  "src/qwen_weights.py": {
+    "bytes": 4552,
+    "sha256": "a4c041b8e79ca2408fca49cf316a4333f236e65f7e76732763649d519d8d6681"
+  },
+  "src/segmentation.py": {
+    "bytes": 7389,
+    "sha256": "4cd95adaa8970d754b7595ceef0d2ab226be8d54d3844f8c15af7cd121ad7836"
+  },
+  "src/selection_worker.py": {
+    "bytes": 6160,
+    "sha256": "b9cbef6de28b68a19c1e7cad78a3c0ab2a834e6f8567497e0e8d10c797b3f4f0"
+  },
+  "src/staged_inputs.py": {
+    "bytes": 2774,
+    "sha256": "a8a262db99b59b4ab573feaf4adad99b1d3916220e83211c12bfd4865d203aa0"
+  },
+  "src/studio_app.py": {
+    "bytes": 61272,
+    "sha256": "dd2120b28b4394983a36bc5318612dbf6fada38b4c05ec83a29f31e6759d28f9"
+  },
+  "src/studio_logging.py": {
+    "bytes": 3266,
+    "sha256": "049df6a6a28dd810bbae1d8c6f0c2b9ac6792d4ef41e17e5e509cf55675253c8"
+  },
+  "src/studio_network.py": {
+    "bytes": 8914,
+    "sha256": "0dd534eff043f83914f1d06a7f9dab363ecb7e358685734559ceb5141d167379"
+  },
+  "src/studio_readiness.py": {
+    "bytes": 6221,
+    "sha256": "7164acfd3621540f056fb5fca66525c3bc6e29e11afbb0626df4e4c5593a1d8a"
+  },
+  "src/studio_render_journal.py": {
+    "bytes": 8129,
+    "sha256": "c8ea4e8e7efd0dd01be73eb79955d159e1d41a5cb2e2b83d010953d3308edae7"
+  },
+  "src/studio_render_queue.py": {
+    "bytes": 13084,
+    "sha256": "9c198ff6b6637e30247d03e45a5b3e6cce19b304762984dc377b3b5fa093719e"
+  },
+  "src/studio_secrets.py": {
+    "bytes": 2766,
+    "sha256": "d31b7e588dc77535b6dc88d994eaa1057330bd319a13065a0f1fffa7f553f386"
+  },
+  "src/studio_settings.py": {
+    "bytes": 1240,
+    "sha256": "9dbb2a4f5a0321502be6954cd6da42c4eac39605ab9c3f4cc5a6f2de3c67dba1"
+  },
+  "src/studio_stop.py": {
+    "bytes": 1284,
+    "sha256": "5d8a250c8bb6add312b12cdb4c5933d0f6798924a9a116721ec6ca582aa1f447"
+  },
+  "src/studio_worker_identity.py": {
+    "bytes": 2146,
+    "sha256": "218aebe3bafba6f928014d0f231088f9965ca3780058c5ba13eafc828a243614"
+  },
+  "src/studio_workspace_store.py": {
+    "bytes": 11048,
+    "sha256": "4b8e8a3f16d21ed1ee8b138db31479dad692195cad3a80f29b36348c4d483f9f"
+  },
+  "src/workspace_media.py": {
+    "bytes": 1650,
+    "sha256": "939446ad0bc88234d51b391545b835b0a5255b16b225339e0994e3f3c1b7acf4"
+  },
+  "studio.py": {
+    "bytes": 946,
+    "sha256": "7b1c648a4da079b6d46a449c971fce6bf3e8fa1decd61bc1ece3939105269a47"
+  },
+  "tools/first_run_ai_build.py": {
+    "bytes": 4781,
+    "sha256": "ca9a8cda3a1a95b904463c06af73b58981715ca6dad9ae723396d88439a00554"
+  },
+  "tools/first_run_ai_data.py": {
+    "bytes": 2599,
+    "sha256": "46c1cbceb6e55e62b3f43bd32c4125e43d38d4e5a5d8ab957e433f7422e08868"
+  },
+  "tools/first_run_ai_wheels.py": {
+    "bytes": 3784,
+    "sha256": "e32aba6531aa3ef00dc838a1861b844b6c2bf110fad785435419fbd02454ea83"
+  },
+  "tools/first_run_app_bundle.py": {
+    "bytes": 9196,
+    "sha256": "06bb6b9671ae9e14448cbe75ad1aa730793ad8a969ada068585417675fe0ae68"
+  },
+  "tools/first_run_comfy_install.py": {
+    "bytes": 4494,
+    "sha256": "80448035698ea936677dbd3f955625e11ae2300724d6f0f616d067708171d97d"
+  },
+  "tools/first_run_core_wheels.py": {
+    "bytes": 2429,
+    "sha256": "881cb615fc570a3878d0612ed7abc89ada44ccec928cb56b095e6ca5b9cf61bb"
+  },
+  "tools/first_run_dependency_probe.py": {
+    "bytes": 10361,
+    "sha256": "ea44efd1f292b9a598c9987f21f97b85790afeba681b495482ab658465571e7d"
+  },
+  "tools/first_run_editor_process.py": {
+    "bytes": 9084,
+    "sha256": "f61d7beb8a7fcdf76ecb38c8dfd0185062a81c13604227c093d44f75e1843188"
+  },
+  "tools/first_run_flow.py": {
+    "bytes": 11551,
+    "sha256": "3d1b86dc3c6f472d28fe2d3df085c1e7a3f7529a730dbc5b9e06e3da4a8f09f8"
+  },
+  "tools/first_run_gpu_proof.py": {
+    "bytes": 4994,
+    "sha256": "68530172e00fd18d86802b5b020a7e7e5f007d2d33d7dc75b28a1561487bde25"
+  },
+  "tools/first_run_managed_finalize.py": {
+    "bytes": 2946,
+    "sha256": "11136370ddcd69d6e86afa3727e4fb83b786f2d901490b5d5a0a8c03daa24596"
+  },
+  "tools/first_run_node_install.py": {
+    "bytes": 5552,
+    "sha256": "770daea0fef2e5c7b0864da624b39e88744d5db29222ae06deaa4e63f9271e75"
+  },
+  "tools/first_run_offline_wheels.py": {
+    "bytes": 8745,
+    "sha256": "1b6bee75e198149c3836e40ecda6a255f5fd856d2149463bf175ead6fdfd4439"
+  },
+  "tools/first_run_plan.py": {
+    "bytes": 10246,
+    "sha256": "d5ce613c0dbce4c784c99682db06a5fe6a3d90da375e0907a676f77af0b5bcf7"
+  },
+  "tools/first_run_progress.py": {
+    "bytes": 2147,
+    "sha256": "1300b74deda9aa9b00b56e2b8be3594ffc1fb6a489e7a64843f73e46236e7c72"
+  },
+  "tools/first_run_python_install.py": {
+    "bytes": 6932,
+    "sha256": "b9b01052fddd134fa45c082db30f2964674f092b08f2d8018c3f955621d570ac"
+  },
+  "tools/first_run_readiness.py": {
+    "bytes": 1805,
+    "sha256": "e15a84fdb043e2e5f48b4977a408a7c813c34fe6a59e98d9b63e1dd39b2885fd"
+  },
+  "tools/first_run_release_setup.py": {
+    "bytes": 3515,
+    "sha256": "7e39ec86a5201481d84f3e8851377febf48b29f75a53eb4a87b6e3d307e1ca66"
+  },
+  "tools/first_run_runtime_bundle.py": {
+    "bytes": 1478,
+    "sha256": "017408f9a98571a4ee8660f2b38ed56839727b4a8a650cfa8871bc3c73a09fcc"
+  },
+  "tools/first_run_setup_session.py": {
+    "bytes": 3207,
+    "sha256": "af7df0dbf57e04c0bf56ac39b982cc55cf98d37484d81af3f68db1fbb35039f3"
+  },
+  "tools/first_run_source_policy.py": {
+    "bytes": 6965,
+    "sha256": "6f8fd77e3cd6ea26dd2f03d43d9ee9c90165096c85c75505f9ead0136fd4a12c"
+  },
+  "tools/first_run_studio_probe.py": {
+    "bytes": 5477,
+    "sha256": "33ecbb2a4933c6d8c27e1be6b165d7829f4e65eaf21a698a1dc4f7ddb24382a0"
+  },
+  "tools/first_run_transfer.py": {
+    "bytes": 7830,
+    "sha256": "6d50fb1e67509b73eabaf0e80073000c862fc58512ef7be85b37c2bad0d0bf91"
+  },
+  "tools/first_run_verification.py": {
+    "bytes": 5029,
+    "sha256": "cde387ba5d1c01432407b21942835a0a4229dc9289abbeb3695b63270050aba9"
+  },
+  "tools/studio_runtime.py": {
+    "bytes": 3198,
+    "sha256": "c6247f51bbdcbd3c6a373da0f41a06fdfac831d469eb0562eca76b5d1b61619d"
+  },
+  "web/example_images/edit_bicycle.jpg": {
+    "bytes": 42452,
+    "sha256": "8e7c6ce3278d3a8ec1d9fd4edd1a96f9032685a3a77996b43b828a98a82bd50f"
+  },
+  "web/example_images/edit_cat.jpg": {
+    "bytes": 33635,
+    "sha256": "c8b2d8f2bdd39636ac166f46785ddf29627a423c49ee1ac7dc9021811db22f59"
+  },
+  "web/example_images/edit_portrait.jpg": {
+    "bytes": 27716,
+    "sha256": "14b3b08dad548f08884a5526ef4ecb10a2cf893e843dd1894ae1aa3dccae0e55"
+  },
+  "web/release.json": {
+    "bytes": 716,
+    "sha256": "7e646d9b1c1861cc58ad92a0f5471a3fa8c696f8e4e329b0d8828f1cadf11ace"
+  },
+  "web/studio-app.e897fa6c48e602752734d9e0787d7a6c322494c79b02514ede8639dc7689f133.mjs": {
+    "bytes": 814883,
+    "sha256": "e897fa6c48e602752734d9e0787d7a6c322494c79b02514ede8639dc7689f133"
+  },
+  "web/studio.html": {
+    "bytes": 329880,
+    "sha256": "bb42c394eb87d29a6484914dd146d10f4641f036fc2b71647feffa2294cd144a"
+  }
+}

@@ -1,0 +1,165 @@
+"""Durable status for Studio renders. Interrupted requests are never replayed."""
+import json
+import re
+import time
+from project_domain import ProjectError, require_id
+
+_RETENTION_SECONDS = 7 * 24 * 60 * 60
+_HISTORY_URL = re.compile(r"/local/history/[0-9a-f]{32}/image/[0-9]+")
+_ACTIVE = ("pending", "running", "cancelling")
+_TERMINAL = ("completed", "failed", "cancelled", "interrupted")
+
+# Persist only allowlisted categories, never raw dependency messages or prompts.
+FAILURE_MESSAGES = {
+    "worker_unavailable": "AI worker is unavailable. Restart Studio and try again.",
+    "timeout": "The AI job timed out. Check worker status before retrying.",
+    "memory": "The AI worker ran out of memory. Try a smaller image or close other GPU apps.",
+    "output": "The AI worker did not produce a valid result. Try again.",
+    "dependency": "An AI dependency is missing or incomplete. Repair the installation and try again.",
+    "job_failed": "The AI job failed. Check Studio logs and try again.",
+}
+
+def failure_code(message):
+    value = str(message or "").lower()
+    if "out of memory" in value or "not enough memory" in value:
+        return "memory"
+    if "timed out" in value or "timeout" in value:
+        return "timeout"
+    if "valid image" in value or "valid result" in value or "output" in value:
+        return "output"
+    if "missing" in value or "incomplete" in value or "not installed" in value:
+        return "dependency"
+    if any(word in value for word in ("worker", "comfyui", "backend", "permission", "launch")):
+        return "worker_unavailable"
+    return "job_failed"
+
+
+def _references(images):
+    """Keep only saved-media pointers and display metadata, never request data."""
+    result = []
+    for image in images:
+        url = image.get("image_data", "")
+        if not isinstance(url, str) or not _HISTORY_URL.fullmatch(url):
+            continue
+        item = {"image_data": url, "history_id": url.split("/")[3]}
+        filename = image.get("filename")
+        if isinstance(filename, str) and re.fullmatch(r"[a-zA-Z0-9_.-]+", filename):
+            item["filename"] = filename
+        for key in ("seconds", "seed", "width", "height", "source_index", "transparent"):
+            value = image.get(key)
+            if type(value) in (int, float, bool):
+                item[key] = value
+        result.append(item)
+    return json.dumps(result, separators=(",", ":"))
+
+
+def project_has_active_renders(connection, project_id):
+    """Check the authoritative journal inside the caller's project transaction."""
+    columns = {row[1] for row in connection.execute("PRAGMA table_info(studio_render_journal)")}
+    if "project_id" in columns and connection.execute(
+        "SELECT 1 FROM studio_render_journal WHERE project_id=? "
+        "AND state IN ('pending','running','cancelling') LIMIT 1", (project_id,)
+    ).fetchone() is not None:
+        return True
+    # Old installed databases can contain pre-Studio work. Preserve their guard
+    # through this same query; new submissions write only the Studio journal.
+    if connection.execute("SELECT 1 FROM sqlite_master WHERE name='ai_jobs' AND type='table'").fetchone():
+        return connection.execute(
+            "SELECT 1 FROM ai_jobs WHERE project_id=? AND state IN ('queued','running','cancelling') LIMIT 1",
+            (project_id,),
+        ).fetchone() is not None
+    return False
+
+
+class RenderJournal:
+    def __init__(self, store):
+        self.store = store
+
+    def recover(self):
+        with self.store.connection(write=True) as db:
+            db.execute("""
+                CREATE TABLE IF NOT EXISTS studio_render_journal (
+                  id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL,
+                  updated_at REAL NOT NULL, results_json TEXT NOT NULL DEFAULT '[]', project_id TEXT, error_code TEXT
+                )
+            """)
+            columns = {row[1] for row in db.execute("PRAGMA table_info(studio_render_journal)")}
+            if "project_id" not in columns:
+                db.execute("ALTER TABLE studio_render_journal ADD COLUMN project_id TEXT")
+            if "error_code" not in columns:
+                db.execute("ALTER TABLE studio_render_journal ADD COLUMN error_code TEXT")
+            db.execute("CREATE INDEX IF NOT EXISTS studio_render_project_state ON studio_render_journal(project_id,state)")
+            db.execute("""
+                UPDATE studio_render_journal SET state=CASE WHEN state='cancelling'
+                    THEN 'cancelled' ELSE 'interrupted' END, updated_at=?
+                WHERE state IN ('pending','running','cancelling')
+            """, (time.time(),))
+            self._expire(db)
+
+    def _expire(self, db):
+        db.execute("""
+            DELETE FROM studio_render_journal WHERE updated_at<?
+            AND state IN ('completed','failed','cancelled','interrupted')
+        """, (time.time() - _RETENTION_SECONDS,))
+
+    def admit(self, job_id, kind, *, project_id=None):
+        with self.store.connection(write=True) as db:
+            if project_id is not None:
+                require_id(project_id)
+                row = db.execute("SELECT archived FROM projects WHERE id=?", (project_id,)).fetchone()
+                if row is None or row[0]:
+                    raise ProjectError("The render project is not available.", 409)
+            self._expire(db)
+            return db.execute("""
+                INSERT OR IGNORE INTO studio_render_journal (id,kind,state,updated_at,project_id)
+                VALUES (?,?,'pending',?,?)
+            """, (job_id, kind, time.time(), project_id)).rowcount == 1
+
+    def running(self, job_id):
+        self._move(job_id, "running", ("pending",))
+
+    def cancelling(self, job_id):
+        self._move(job_id, "cancelling", ("running",))
+
+    def _move(self, job_id, state, prior):
+        slots = ",".join("?" for _ in prior)
+        with self.store.connection(write=True) as db:
+            db.execute(f"""
+                UPDATE studio_render_journal SET state=?,updated_at=?
+                WHERE id=? AND state IN ({slots})
+            """, (state, time.time(), job_id, *prior))
+
+    def checkpoint(self, job_id, images):
+        with self.store.connection(write=True) as db:
+            db.execute("""
+                UPDATE studio_render_journal SET results_json=?,updated_at=?
+                WHERE id=? AND state IN ('running','cancelling')
+            """, (_references(images), time.time(), job_id))
+
+    def finish(self, job_id, outcome, images, *, error_code=None):
+        if outcome not in _TERMINAL:
+            raise ValueError("Invalid render outcome.")
+        with self.store.connection(write=True) as db:
+            db.execute("""
+                UPDATE studio_render_journal SET state=?,updated_at=?,results_json=?,error_code=?
+                WHERE id=? AND state IN ('pending','running','cancelling')
+            """, (outcome, time.time(), _references(images), error_code if outcome == "failed" and error_code in FAILURE_MESSAGES else None, job_id))
+
+    def status(self, job_id):
+        with self.store.connection() as db:
+            row = db.execute("""
+                SELECT state,results_json,error_code FROM studio_render_journal WHERE id=? AND updated_at>=?
+            """, (job_id, time.time() - _RETENTION_SECONDS)).fetchone()
+        if row is None:
+            return None
+        state, results, error_code = row
+        result = {"finished": state not in _ACTIVE, "state": state if state in _ACTIVE else "finished",
+                  "cancelling": state == "cancelling", "images": json.loads(results)}
+        if state == "cancelled":
+            result["cancelled"] = True
+        if state == "interrupted":
+            result["error"] = "Studio restarted before this render finished. Submit it again to retry."
+        if state == "failed":
+            result["error"] = FAILURE_MESSAGES.get(error_code, "This render did not complete successfully.")
+        return result
+

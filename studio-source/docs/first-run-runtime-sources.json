@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "status": "qa-inputs-not-a-release",
+  "qa_run": 50635522654,
+  "python": {
+    "name": "python-3.12.9-amd64.exe",
+    "source": "https://www.python.org/ftp/python/3.12.9/python-3.12.9-amd64.exe",
+    "bytes": 26923696,
+    "sha256": "2a52993092a19cfdffe126e2eeac46a4265e25705614546604ad44988e040c0f",
+    "version": "3.12.9",
+    "architecture": "amd64",
+    "publisher_signature": "Valid Python Software Foundation Authenticode"
+  },
+  "comfyui": {
+    "name": "comfyui.zip",
+    "source": "https://codeload.github.com/Comfy-Org/ComfyUI/zip/dea870e1a36614b3614c0008a820734d0fecdf4f",
+    "bytes": 13571347,
+    "sha256": "b31b9cc3aa28fcbd1ee5d048672d05471294ed1e50d219e36c68c8f790a2c297",
+    "commit": "dea870e1a36614b3614c0008a820734d0fecdf4f",
+    "source_archive": true
+  },
+  "python_private": {
+    "name": "python.3.12.9.nupkg",
+    "source": "https://api.nuget.org/v3-flatcontainer/python/3.12.9/python.3.12.9.nupkg",
+    "bytes": 14469008,
+    "sha256": "b7240e3117d94dc2446c4b1250e31306adc817934706937d0992c78f937487ba",
+    "version": "3.12.9",
+    "architecture": "amd64",
+    "publisher_signature": "Valid NuGet.org repository signature and Python Software Foundation executable Authenticode",
+    "qa_run": 50637000927
+  }
+}
