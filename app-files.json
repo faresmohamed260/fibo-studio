@@ -380,8 +380,8 @@
     "sha256": "a8a262db99b59b4ab573feaf4adad99b1d3916220e83211c12bfd4865d203aa0"
   },
   "src/studio_app.py": {
-    "bytes": 61507,
-    "sha256": "625021d48bd0cd801120515696ce34360cc315a2e8f4420a096ebb9abd95bfe0"
+    "bytes": 61489,
+    "sha256": "b08596311a75837fc5de2496a17518fa7f3abe89e142b7962335780afdd05f28"
   },
   "src/studio_logging.py": {
     "bytes": 3266,
@@ -549,14 +549,14 @@
   },
   "web/release.json": {
     "bytes": 716,
-    "sha256": "7e646d9b1c1861cc58ad92a0f5471a3fa8c696f8e4e329b0d8828f1cadf11ace"
+    "sha256": "5fa0d80e51911623ede956091d0e70ecde6ea2e48ef6609df63ef5738618efa9"
   },
-  "web/studio-app.e897fa6c48e602752734d9e0787d7a6c322494c79b02514ede8639dc7689f133.mjs": {
-    "bytes": 814883,
-    "sha256": "e897fa6c48e602752734d9e0787d7a6c322494c79b02514ede8639dc7689f133"
+  "web/studio-app.098b174c62600f63c2a9b2782b768dcd25e3f52313fac033bbba65b97d1c953f.mjs": {
+    "bytes": 814084,
+    "sha256": "098b174c62600f63c2a9b2782b768dcd25e3f52313fac033bbba65b97d1c953f"
   },
   "web/studio.html": {
-    "bytes": 329880,
-    "sha256": "bb42c394eb87d29a6484914dd146d10f4641f036fc2b71647feffa2294cd144a"
+    "bytes": 329870,
+    "sha256": "b40dc7f1d4f3ace99d96c8682ebce5accc82667df70ed472ab334cd59d7a97c1"
   }
 }
