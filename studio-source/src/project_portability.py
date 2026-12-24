@@ -1,7 +1,7 @@
 """Bounded portable editable snapshots; no extraction of archive paths."""
 import hashlib,io,json,os,uuid,zipfile
 from PIL import Image,ImageColor
-from project_store import ProjectError,validate_document,require_id,name,now,MAX_PIXELS
+from project_store import ProjectError,validate_document,require_id,name,now,MAX_PIXELS,LEGACY_FORMAT
 from document_engine import composite
 LIMIT=128*1024*1024
 MAX_RAW=256*1024*1024
@@ -9,6 +9,7 @@ MAX_ASSETS=512
 
 def package(store,pid):
     with store.connection() as c:
+        store.require_format(c,pid,LEGACY_FORMAT)
         p=store._get(c,pid)
         assets=[dict(a) for a in c.execute("SELECT a.*,pa.name FROM assets a JOIN project_assets pa ON a.id=pa.asset_id WHERE pa.project_id=? ORDER BY a.id",(pid,))]
         if len(assets)>MAX_ASSETS or sum(a["bytes"] for a in assets)>LIMIT:raise ProjectError("Project exceeds portable package limits.",413)

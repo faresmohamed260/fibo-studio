@@ -1,7 +1,7 @@
 """Offline, explicit project maintenance. No automatic deletion."""
 import argparse, contextlib, hashlib, json, os, re
 from pathlib import Path
-from project_store import ProjectStore, ProjectError, require_id
+from project_store import ProjectStore, ProjectError, require_id, verify_project_formats
 
 @contextlib.contextmanager
 def exclusive(root):
@@ -55,6 +55,7 @@ def references(c,pid):
     return keep
 
 def _plan(c,store,pid=None,purge=False):
+    verify_project_formats(c)
     if purge and pid is None:raise ProjectError("Purge requires one archived project.")
     if "ai_jobs" in tables(c) and c.execute("SELECT 1 FROM ai_jobs WHERE state IN ('queued','running','cancelling') LIMIT 1").fetchone():
         raise ProjectError("Resolve active jobs before maintenance.",409)

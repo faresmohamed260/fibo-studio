@@ -9,7 +9,7 @@ import shutil
 import sqlite3
 import tempfile
 
-from project_store import ProjectError
+from project_store import ProjectError, verify_project_formats
 from workspace_media import input_path
 
 
@@ -63,6 +63,7 @@ def _inventory(db):
         if (conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
                 or conn.execute("PRAGMA foreign_key_check").fetchone()):
             raise ProjectError("Project database integrity check failed.")
+        verify_project_formats(conn)
         assets = dict(conn.execute("SELECT id,bytes FROM assets"))
         if any(not BLOB_ID.fullmatch(aid) for aid in assets):
             raise ProjectError("Invalid asset ID.")

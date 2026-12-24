@@ -2,7 +2,8 @@
 import json
 from studio_render_journal import project_has_active_renders
 import re
-from project_store import ProjectError, name, now, identifier, require_id
+from project_store import (ProjectError, name, now, identifier, require_id,
+                           LEGACY_FORMAT, WORKSPACE_FORMAT, decode_project_object)
 
 from workspace_media import input_path
 
@@ -11,11 +12,6 @@ class StudioWorkspaceStore:
     def __init__(self, store, uploads):
         self.store=store
         self.uploads=uploads
-        with store.connection(True) as c:
-            c.execute("""CREATE TABLE IF NOT EXISTS studio_workspace_revisions(
-                project_id TEXT NOT NULL, revision INTEGER NOT NULL, snapshot TEXT NOT NULL,
-                PRIMARY KEY(project_id,revision),
-                FOREIGN KEY(project_id,revision) REFERENCES revisions(project_id,revision))""")
 
     def validate(self, snapshot):
         if not isinstance(snapshot, dict) or set(snapshot)!={"workspace","edit","generate","mode"}:
@@ -88,47 +84,52 @@ class StudioWorkspaceStore:
 
     def list(self, archived=False):
         with self.store.connection() as c:
-            return [dict(r) for r in c.execute("""SELECT p.*, EXISTS(SELECT 1 FROM studio_workspace_revisions s
-                WHERE s.project_id=p.id) AS studio_workspace
-                FROM projects p WHERE archived=? ORDER BY updated DESC,id""",(int(archived),))]
+            # Unknown or missing metadata is never routed to the legacy API.
+            return [dict(r) for r in c.execute("""SELECT p.*,f.kind AS project_format,
+                f.version AS project_format_version,
+                CASE WHEN f.kind='legacy' AND f.version=1 AND NOT EXISTS (SELECT 1 FROM studio_workspace_revisions w WHERE w.project_id=p.id) THEN 0 ELSE 1 END AS studio_workspace
+                FROM projects p LEFT JOIN project_formats f ON p.id=f.project_id
+                WHERE p.archived=? ORDER BY p.updated DESC,p.id""",(int(archived),))]
 
     def list_legacy(self, archived=False):
-        with self.store.connection() as c:
-            return [dict(row) for row in c.execute("""SELECT p.* FROM projects p
-                WHERE p.archived=? AND NOT EXISTS (SELECT 1 FROM studio_workspace_revisions s
-                WHERE s.project_id=p.id) ORDER BY p.updated DESC,p.id""", (int(archived),))]
+        return self.store.list(archived)
 
     def require_legacy(self, pid):
         with self.store.connection() as c:
-            self.store._row(c, pid, active=False)
-            # Classify by any persisted snapshot, not the current revision pointer.
-            if c.execute("SELECT 1 FROM studio_workspace_revisions WHERE project_id=? LIMIT 1",
-                         (pid,)).fetchone():
-                raise ProjectError("This project uses the Studio workspace format.", 409)
+            self.store.require_format(c, pid, LEGACY_FORMAT, active=False)
+
+    def _current(self, c, pid, active=True):
+        self.store.require_format(c, pid, WORKSPACE_FORMAT, active)
+        p=self.store._get(c,pid,active)
+        row=c.execute("SELECT snapshot FROM studio_workspace_revisions WHERE project_id=? AND revision=?",
+                      (pid,p["revision"])).fetchone()
+        if row is None:
+            raise ProjectError("Workspace revision is missing. Restore a verified backup.",409)
+        snapshot=decode_project_object(row[0],workspace=True)
+        try:
+            self.validate(snapshot)
+        except ProjectError as exc:
+            raise ProjectError("Saved workspace cannot be read safely: " + str(exc),409) from exc
+        return p,snapshot,row[0]
 
     def get(self,pid):
         with self.store.connection() as c:
-            p=self.store._get(c,pid)
-            row=c.execute("SELECT snapshot FROM studio_workspace_revisions WHERE project_id=? AND revision=?",(pid,p["revision"])).fetchone()
-            if row is None:raise ProjectError("This older project uses a different document format.",409)
-            snapshot=json.loads(row[0]);self.validate(snapshot)
+            p,snapshot,_=self._current(c,pid)
             return {"id":pid,"name":p["name"],"revision":p["revision"],"snapshot":snapshot}
 
     def create(self,title,snapshot):
         title=name(title)
         with self.store.connection(True) as c:
             encoded=self.validate(snapshot)
-            pid=self.store._insert(c,{"name":title,"canvas":{"width":1024,"height":1024,"background":"#00000000"},"layers":[]})
+            pid=self.store._insert(c,{"name":title,"canvas":{"width":1024,"height":1024,"background":"#00000000"},"layers":[]},kind=WORKSPACE_FORMAT)
             c.execute("INSERT INTO studio_workspace_revisions VALUES(?,?,?)",(pid,1,encoded))
             return {"id":pid,"name":title,"revision":1}
 
     def save(self,pid,expected,snapshot):
         with self.store.connection(True) as c:
+            p,previous,_=self._current(c,pid);self.store._check(p,expected)
             encoded=self.validate(snapshot)
-            p=self.store._get(c,pid);self.store._check(p,expected)
-            row=c.execute("SELECT snapshot FROM studio_workspace_revisions WHERE project_id=? AND revision=?",(pid,expected)).fetchone()
-            if row is None:raise ProjectError("This older project cannot be overwritten by Studio.",409)
-            if json.loads(row[0])==snapshot:return {"id":pid,"name":p["name"],"revision":expected}
+            if previous==snapshot:return {"id":pid,"name":p["name"],"revision":expected}
             new=self.store._save(c,p,p["document"])
             c.execute("INSERT INTO studio_workspace_revisions VALUES(?,?,?)",(pid,new["revision"],encoded))
             return {"id":pid,"name":p["name"],"revision":new["revision"]}
@@ -136,24 +137,20 @@ class StudioWorkspaceStore:
     def rename(self,pid,expected,title):
         title=name(title)
         with self.store.connection(True) as c:
-            p=self.store._get(c,pid);self.store._check(p,expected)
-            row=c.execute("SELECT snapshot FROM studio_workspace_revisions WHERE project_id=? AND revision=?",(pid,expected)).fetchone()
-            if row is None:raise ProjectError("This older project cannot be renamed here.",409)
+            p,_,raw=self._current(c,pid);self.store._check(p,expected)
             if p["name"]==title:return {"id":pid,"name":title,"revision":expected}
             doc=p["document"];doc["name"]=title
             new=self.store._save(c,p,doc)
-            c.execute("INSERT INTO studio_workspace_revisions VALUES(?,?,?)",(pid,new["revision"],row[0]))
+            c.execute("INSERT INTO studio_workspace_revisions VALUES(?,?,?)",(pid,new["revision"],raw))
             return {"id":pid,"name":title,"revision":new["revision"]}
 
     def trash(self,pid,expected,archived=True):
         with self.store.connection(True) as c:
-            p=self.store._get(c,pid,False);self.store._check(p,expected)
-            row=c.execute("SELECT snapshot FROM studio_workspace_revisions WHERE project_id=? AND revision=?",(pid,expected)).fetchone()
-            if row is None:raise ProjectError("This older project cannot be changed here.",409)
+            p,_,raw=self._current(c,pid,False);self.store._check(p,expected)
             if p["archived"]==archived:return {"id":pid,"name":p["name"],"revision":expected,"archived":archived}
             if archived and project_has_active_renders(c, pid):
                 raise ProjectError("Finish or cancel active AI jobs before deleting.",409)
             new=self.store._save(c,p,p["document"],record=False)
-            c.execute("INSERT INTO studio_workspace_revisions VALUES(?,?,?)",(pid,new["revision"],row[0]))
+            c.execute("INSERT INTO studio_workspace_revisions VALUES(?,?,?)",(pid,new["revision"],raw))
             c.execute("UPDATE projects SET archived=? WHERE id=?",(int(archived),pid))
             return {"id":pid,"name":p["name"],"revision":new["revision"],"archived":archived}
