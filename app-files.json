@@ -280,8 +280,8 @@
     "sha256": "384c75c0ef1868382fbcd2d2c31c39fd4c79615b9632fb03b94c50c302b33a80"
   },
   "src/comfy_backend.py": {
-    "bytes": 34569,
-    "sha256": "8abc424591845e6ed7c675f8e6589f0245375d5ea3f72f0c7cbb0b53bde31685"
+    "bytes": 34733,
+    "sha256": "1d729467c9fbaa222f02f2d7dba8d45abaa101c2a7ee639746ec614c6cd7ac91"
   },
   "src/comfy_child.py": {
     "bytes": 3313,
@@ -304,8 +304,8 @@
     "sha256": "21ffec50374d1cf3b21e719667da1cb502f74e14b70ef79cb3f12c07d06f3aac"
   },
   "src/gemini_transport.py": {
-    "bytes": 5413,
-    "sha256": "2899e3bbec8ac785d11471b2488c39f12993a4b3d546e92d83619678dacf1bbd"
+    "bytes": 14601,
+    "sha256": "73f9b3a8b170d4805f5d2dc8e0c07cda7dd5e0bb0cc66a29280043201435f172"
   },
   "src/gemini_vgl.py": {
     "bytes": 2116,
@@ -396,8 +396,8 @@
     "sha256": "7164acfd3621540f056fb5fca66525c3bc6e29e11afbb0626df4e4c5593a1d8a"
   },
   "src/studio_render_journal.py": {
-    "bytes": 8129,
-    "sha256": "c8ea4e8e7efd0dd01be73eb79955d159e1d41a5cb2e2b83d010953d3308edae7"
+    "bytes": 8301,
+    "sha256": "8c3f459f9bbd91b270f824511eb4dae25a36546dbf07b21ebb843802250b00e2"
   },
   "src/studio_render_queue.py": {
     "bytes": 13084,
