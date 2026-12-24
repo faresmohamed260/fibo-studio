@@ -347,8 +347,7 @@ class Studio:
         if not rgba: images=[mask_feather.model_rgb(image) for image in images]
         mask = None
         if data.get("mask"):
-            if len(images) != 1:
-                raise ValueError("A mask needs exactly one input image.")
+            # The mask always applies to source (images[0]); refs are independent guides.
             mask = self.open_image(data["mask"], "L").point(lambda x: 255 if x > 8 else 0)
             mask = mask.resize(images[0].size, Image.Resampling.NEAREST) if mask.getbbox() else None
         return images, mask
