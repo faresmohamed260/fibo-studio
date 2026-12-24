@@ -1,0 +1,50 @@
+[
+  {
+    "package": "xgrammar",
+    "version": "0.2.9",
+    "filename": "xgrammar-0.2.9-cp312-cp312-win_amd64.whl",
+    "size": 1152556,
+    "sha256": "df91fcebd26c1851f1c7678e5f188ecbc0bbee6149e7b64ae61adc8bb5310e45",
+    "url": "https://files.pythonhosted.org/packages/55/d8/ce2794b8ca0e13a523276d1e2b0ea1cb2e6716cc2bff71df693c41304d71/xgrammar-0.2.9-cp312-cp312-win_amd64.whl"
+  },
+  {
+    "package": "apache-tvm-ffi",
+    "version": "0.1.16",
+    "filename": "apache_tvm_ffi-0.1.16-cp312-cp312-win_amd64.whl",
+    "size": 3148610,
+    "sha256": "9b04f3ab43154d984a12655ee82df45d36341c5a9194167c80ce83853bd211da",
+    "url": "https://files.pythonhosted.org/packages/28/2e/669ce9e91b4ce9f7a1c955ec3fb5ab8a2270d79baae44263bb7743798546/apache_tvm_ffi-0.1.16-cp312-cp312-win_amd64.whl"
+  },
+  {
+    "package": "jsonschema",
+    "version": "4.26.0",
+    "filename": "jsonschema-4.26.0-py3-none-any.whl",
+    "size": 90630,
+    "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce",
+    "url": "https://files.pythonhosted.org/packages/69/90/f63fb5873511e014207a475e2bb4e8b2e570d655b00ac19a9a0ca0a385ee/jsonschema-4.26.0-py3-none-any.whl"
+  },
+  {
+    "package": "jsonschema-specifications",
+    "version": "2025.9.1",
+    "filename": "jsonschema_specifications-2025.9.1-py3-none-any.whl",
+    "size": 18437,
+    "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe",
+    "url": "https://files.pythonhosted.org/packages/41/45/1a4ed80516f02155c51f51e8cedb3c1902296743db0bbc66608a0db2814f/jsonschema_specifications-2025.9.1-py3-none-any.whl"
+  },
+  {
+    "package": "referencing",
+    "version": "0.37.0",
+    "filename": "referencing-0.37.0-py3-none-any.whl",
+    "size": 26766,
+    "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231",
+    "url": "https://files.pythonhosted.org/packages/2c/58/ca301544e1fa93ed4f80d724bf5b194f6e4b945841c5bfd555878eea9fcb/referencing-0.37.0-py3-none-any.whl"
+  },
+  {
+    "package": "rpds-py",
+    "version": "2026.9.1",
+    "filename": "rpds_py-2026.9.1-cp312-cp312-win_amd64.whl",
+    "size": 222923,
+    "sha256": "5ce8943f79c2210f7abcc28e86367b03b28d95027fd01c46d2472373ae70c86f",
+    "url": "https://files.pythonhosted.org/packages/1c/84/1700cc748d0eaa747486e4e82882d2575224e6e9a3148df583058850c629/rpds_py-2026.9.1-cp312-cp312-win_amd64.whl"
+  }
+]

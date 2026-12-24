@@ -146,13 +146,15 @@ def install_batches(prefix,entries,scratch,*,repair=False):
                 print(f"Offline dependency {label} could not start ({type(exc.__cause__).__name__}).",flush=True)
             raise
 
-def install_offline(venv, lock, wheelhouse):
+def install_offline(venv, lock, wheelhouse, *, supplemental=()):
     """The caller supplies an owned venv and the trusted release wheel inventory."""
     venv = Path(venv).resolve(strict=True)
     python = venv / "Scripts" / "python.exe"
     if not python.is_file() or not (venv / "pyvenv.cfg").is_file():
         raise ValueError("An installer-managed Windows Python environment is required.")
     entries = locked_wheels(lock, wheelhouse)
+    for extra_lock, extra_wheelhouse in supplemental:
+        entries.extend(locked_wheels(extra_lock, extra_wheelhouse))
     pending = pending_install_entries(python, entries)
     damaged = repair_entries(python, entries)
     with TemporaryDirectory(prefix="fibo-offline-install-") as scratch:

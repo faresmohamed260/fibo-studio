@@ -7,6 +7,7 @@ from urllib.parse import quote, urlsplit
 from first_run_flow import Component, _destination
 from first_run_offline_wheels import install_offline
 from first_run_plan import Artifact
+from first_run_xgrammar_wheels import xgrammar_bundle
 
 WHEEL_DIR = "runtime/packages/ai-wheels"
 LOCK = "windows-ai-qa-wheel-hashes.sha256"
@@ -78,5 +79,7 @@ def activate_ai_wheels(root, docs):
     root = Path(root).resolve(strict=True)
     for row in _catalog(docs):
         _destination(root, f"{WHEEL_DIR}/{row['filename']}")
+    extra_lock, extra_wheelhouse, _ = xgrammar_bundle(docs)
     install_offline(_destination(root, "runtime/ai/.venv"),
-                    Path(docs) / LOCK, _destination(root, WHEEL_DIR))
+                    Path(docs) / LOCK, _destination(root, WHEEL_DIR),
+                    supplemental=((extra_lock, extra_wheelhouse),))

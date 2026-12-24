@@ -255,6 +255,8 @@ class ComfyBackend:
             env["PYTHONPATH"] = str(RUNTIME / "python-dependencies")
         env["HF_HUB_OFFLINE"] = "1"
         env["TRANSFORMERS_OFFLINE"] = "1"
+        # XGrammar uses the verified native wheel, not a JIT-compiled optional extension.
+        env["TVM_FFI_DISABLE_TORCH_C_DLPACK"] = "1"
         log_path = RUNTIME / "server.log"
         if log_path.is_file():
             log_path.replace(RUNTIME / "server.previous.log")

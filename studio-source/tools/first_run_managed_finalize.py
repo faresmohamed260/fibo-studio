@@ -17,6 +17,7 @@ REQUIRED_RUNTIME_FILES = (
     "runtime/ai/.venv/Scripts/python.exe",
     "runtime/comfy/custom_nodes/kandinsky-imagesr/__init__.py",
     "runtime/comfy/custom_nodes/fibo_vgl/__init__.py",
+    "runtime/comfy/custom_nodes/fibo_vgl/schema_constraint.py",
 )
 
 

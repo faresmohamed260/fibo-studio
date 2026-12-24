@@ -4,6 +4,7 @@ import importlib.metadata
 from hashlib import file_digest, sha256
 from base64 import urlsafe_b64encode
 import json
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -13,7 +14,8 @@ CORE_IMPORTS = ("aiohttp", "requests", "PIL.Image", "numpy", "scipy.ndimage")
 AI_IMPORTS = ("torch", "torchvision", "torchaudio", "av", "safetensors.torch",
               "transformers", "diffusers", "sam2", "gguf", "pydantic",
               "comfy_aimdo", "comfy_aimdo.control", "comfy_aimdo.host_buffer", "comfy_kitchen", "bria_vgl.dialects.thales",
-              "bria_vgl.prompting", "boltons.iterutils")
+              "bria_vgl.prompting", "boltons.iterutils", "xgrammar", "tvm_ffi",
+              "jsonschema", "jsonschema_specifications", "referencing", "rpds")
 
 
 class DependencyClosureError(ValueError):
@@ -133,6 +135,7 @@ def _probe(root,role,expected):
     count=verify_distribution_inventory(environment,expected)
     allowed=[environment]
     if role=="ai":
+        os.environ["TVM_FFI_DISABLE_TORCH_C_DLPACK"]="1"
         vendor=_verify_vendor(root)
         sys.path.insert(0,str(vendor))
         allowed.append(vendor)
@@ -168,7 +171,12 @@ def verify_installed_dependencies(install_root):
     for role,catalog,relative in (("studio",core,"runtime/studio-venv/Scripts/python.exe"),
                                   ("ai",ai,"runtime/ai/.venv/Scripts/python.exe")):
         python=_destination(root,relative)
-        expected=wheel_versions(row["filename"] for row in catalog["wheels"])
+        names=[row["filename"] for row in catalog["wheels"]]
+        if role=="ai":
+            from first_run_xgrammar_wheels import xgrammar_bundle
+            _, _, extra_names=xgrammar_bundle(docs)
+            names.extend(extra_names)
+        expected=wheel_versions(names)
         module=_destination(root,"tools/first_run_dependency_probe.py")
         script=("import sys,runpy;sys.path.insert(0,sys.argv[1]);sys.argv=sys.argv[2:];"
                 "runpy.run_path(sys.argv[0],run_name='__main__')")

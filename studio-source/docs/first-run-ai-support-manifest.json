@@ -67,7 +67,7 @@
     "policy": "Bundle only tracked source blobs in the pinned QA snapshot. Preserve notices; do not substitute the registry release.",
     "qa_source_commit": "1036e06b5f0c733ca3d27792eb38524d60833049",
     "studio_source_commit": "e1665160f46c0da0267db3632c7822398821f339",
-    "expected_file_count": 20,
+    "expected_file_count": 21,
     "names": [
       "fibo_vgl",
       "kandinsky-imagesr"
@@ -78,11 +78,19 @@
       "verification": "Rejected as a substitute: missing Studio snapshot files, including __init__.py."
     },
     "bundle": {
-      "bytes": 112566,
-      "sha256": "e2b272787000d81fc44ec6c1ee5bee84198e8a39c9ca2cd2df2a1f2f8e6469c2",
+      "bytes": 117640,
+      "sha256": "4b05d5ff6a08c3598118b1c02be8cd2026b3b22a30c7a174c73b3dd203d597d3",
       "qa_run": 50633164559,
-      "format": "deterministic zip, stored, pinned source blobs only",
+      "format": "deterministic stored source archive; stock INT8 XGrammar and combined mask-reference verified candidate",
       "publication": "not published"
+    },
+    "stock_int8_xgrammar_qualification": {
+      "passed_native_workflows": 6,
+      "grammar_and_routing_tests": 9,
+      "candidate_node_sha256": {
+        "__init__.py": "dc96f6eb5abbde9f3649f4db358b1f57cbb3fb91b92178351e68ac28ea45d9bf",
+        "schema_constraint.py": "922a113c879a625216e7be36f75ed9f968246e946ecb08ba37d2af39bc890bf1"
+      }
     }
   }
 }

@@ -11,3 +11,5 @@ This launcher installs pinned third-party components. Their individual licenses 
 - CUDA 13 license: https://docs.nvidia.com/cuda/archive/13.0.0/eula/index.html ; cuDNN terms: https://docs.nvidia.com/cudnn/latest/reference/eula/ ; CPython Windows license: https://github.com/python/cpython/blob/v3.12.9/PC/crtlicense.txt .
 
 This repository publishes Studio launcher source, not a new copy of the separately hosted runtime or model mirror binaries. Existing mirror terms and notices remain applicable; this source publication makes no independent determination of redistribution authority for those separate assets.
+
+The small release-bundled XGrammar dependency addendum is installed offline from the verified wheels in studio-source/docs/xgrammar-wheels. XGrammar and Apache TVM FFI are Apache-2.0 (https://github.com/mlc-ai/xgrammar and https://github.com/apache/tvm-ffi); jsonschema, jsonschema-specifications, referencing and rpds-py are MIT. Original wheel licenses and NOTICE files remain embedded; exact upstream URLs and SHA-256 values are in xgrammar-wheel-provenance.json. The separate runtime/model mirrors are unchanged.
