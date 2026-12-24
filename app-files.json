@@ -1,7 +1,7 @@
 {
   "docs/first-run-ai-support-manifest.json": {
-    "bytes": 4348,
-    "sha256": "bf39e99cbdb844b4a4a9d5563abb1e99308c87e89cc39444af594e5ecec0b816"
+    "bytes": 4763,
+    "sha256": "b59fb94a6a2352e164cb548fecde02fda6ebb2e54bb8db3b18602834d2d07fbe"
   },
   "docs/first-run-mirror-coverage-qa.json": {
     "bytes": 46071,
@@ -20,8 +20,8 @@
     "sha256": "6f7802ebb05dd044bd1a1b994a7088da6f432f10ca82559ffbc48f39b78c70e3"
   },
   "docs/setup-custom-nodes.zip": {
-    "bytes": 112566,
-    "sha256": "e2b272787000d81fc44ec6c1ee5bee84198e8a39c9ca2cd2df2a1f2f8e6469c2"
+    "bytes": 117640,
+    "sha256": "4b05d5ff6a08c3598118b1c02be8cd2026b3b22a30c7a174c73b3dd203d597d3"
   },
   "docs/windows-ai-build-inputs.json": {
     "bytes": 1498,
@@ -38,6 +38,38 @@
   "docs/windows-studio-core-wheels.json": {
     "bytes": 5650,
     "sha256": "93c6579358e6eaa7d7dde608d752ef010c8b8dff3711fe9b8d4f9cb5cdb9a33d"
+  },
+  "docs/xgrammar-wheel-hashes.sha256": {
+    "bytes": 651,
+    "sha256": "62ea5fe465b2baaa0bc64ebffe5d8ce10c0f687b5a3d7d68b680ccd42b0a88a3"
+  },
+  "docs/xgrammar-wheel-provenance.json": {
+    "bytes": 2354,
+    "sha256": "ca4305bb3b2de14a39c447e52a686e0167a78d1402e079bffb36646ab70754a2"
+  },
+  "docs/xgrammar-wheels/apache_tvm_ffi-0.1.16-cp312-cp312-win_amd64.whl": {
+    "bytes": 3148610,
+    "sha256": "9b04f3ab43154d984a12655ee82df45d36341c5a9194167c80ce83853bd211da"
+  },
+  "docs/xgrammar-wheels/jsonschema-4.26.0-py3-none-any.whl": {
+    "bytes": 90630,
+    "sha256": "d489f15263b8d200f8387e64b4c3a75f06629559fb73deb8fdfb525f2dab50ce"
+  },
+  "docs/xgrammar-wheels/jsonschema_specifications-2025.9.1-py3-none-any.whl": {
+    "bytes": 18437,
+    "sha256": "98802fee3a11ee76ecaca44429fda8a41bff98b00a0f2838151b113f210cc6fe"
+  },
+  "docs/xgrammar-wheels/referencing-0.37.0-py3-none-any.whl": {
+    "bytes": 26766,
+    "sha256": "381329a9f99628c9069361716891d34ad94af76e461dcb0335825aecc7692231"
+  },
+  "docs/xgrammar-wheels/rpds_py-2026.9.1-cp312-cp312-win_amd64.whl": {
+    "bytes": 222923,
+    "sha256": "5ce8943f79c2210f7abcc28e86367b03b28d95027fd01c46d2472373ae70c86f"
+  },
+  "docs/xgrammar-wheels/xgrammar-0.2.9-cp312-cp312-win_amd64.whl": {
+    "bytes": 1152556,
+    "sha256": "df91fcebd26c1851f1c7678e5f188ecbc0bbee6149e7b64ae61adc8bb5310e45"
   },
   "requirements-studio.lock": {
     "bytes": 65064,
@@ -248,8 +280,8 @@
     "sha256": "384c75c0ef1868382fbcd2d2c31c39fd4c79615b9632fb03b94c50c302b33a80"
   },
   "src/comfy_backend.py": {
-    "bytes": 34427,
-    "sha256": "31044d53094297c3bb410261bda96ab0966cb86d00cbd1894c6a5d12d1b20948"
+    "bytes": 34569,
+    "sha256": "8abc424591845e6ed7c675f8e6589f0245375d5ea3f72f0c7cbb0b53bde31685"
   },
   "src/comfy_child.py": {
     "bytes": 3313,
@@ -408,8 +440,8 @@
     "sha256": "46c1cbceb6e55e62b3f43bd32c4125e43d38d4e5a5d8ab957e433f7422e08868"
   },
   "tools/first_run_ai_wheels.py": {
-    "bytes": 3784,
-    "sha256": "e32aba6531aa3ef00dc838a1861b844b6c2bf110fad785435419fbd02454ea83"
+    "bytes": 3969,
+    "sha256": "2422f3fa13eb2d335c36e07776371ab160b13f03ddd131dbecdcfc114b551553"
   },
   "tools/first_run_app_bundle.py": {
     "bytes": 9196,
@@ -424,8 +456,8 @@
     "sha256": "881cb615fc570a3878d0612ed7abc89ada44ccec928cb56b095e6ca5b9cf61bb"
   },
   "tools/first_run_dependency_probe.py": {
-    "bytes": 10361,
-    "sha256": "ea44efd1f292b9a598c9987f21f97b85790afeba681b495482ab658465571e7d"
+    "bytes": 10732,
+    "sha256": "bc639b2936a741854661622f915f9bdd6caa78cf3727e9549d0485ba4480e0b6"
   },
   "tools/first_run_editor_process.py": {
     "bytes": 9084,
@@ -440,16 +472,16 @@
     "sha256": "68530172e00fd18d86802b5b020a7e7e5f007d2d33d7dc75b28a1561487bde25"
   },
   "tools/first_run_managed_finalize.py": {
-    "bytes": 2946,
-    "sha256": "11136370ddcd69d6e86afa3727e4fb83b786f2d901490b5d5a0a8c03daa24596"
+    "bytes": 3011,
+    "sha256": "7239af4875c40f499eaacc589d6e5483d27aec11aaa1e91bace6651af78a27d1"
   },
   "tools/first_run_node_install.py": {
     "bytes": 5552,
     "sha256": "770daea0fef2e5c7b0864da624b39e88744d5db29222ae06deaa4e63f9271e75"
   },
   "tools/first_run_offline_wheels.py": {
-    "bytes": 8745,
-    "sha256": "1b6bee75e198149c3836e40ecda6a255f5fd856d2149463bf175ead6fdfd4439"
+    "bytes": 8887,
+    "sha256": "bb39e17273661da165de56eb382db87d2953f5ef5b817fab17189b0d32e6cc7e"
   },
   "tools/first_run_plan.py": {
     "bytes": 10246,
@@ -494,6 +526,10 @@
   "tools/first_run_verification.py": {
     "bytes": 5029,
     "sha256": "cde387ba5d1c01432407b21942835a0a4229dc9289abbeb3695b63270050aba9"
+  },
+  "tools/first_run_xgrammar_wheels.py": {
+    "bytes": 2107,
+    "sha256": "2da9a199cd4319054be97d7ddbb5861e71dba8aa0077eeb03ce9e24081e662d5"
   },
   "tools/studio_runtime.py": {
     "bytes": 3198,
