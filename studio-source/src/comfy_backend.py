@@ -16,6 +16,7 @@ from paths import AI_PYTHON, COMFY_MAIN, MANAGED_INSTALL, SRC, COMFY as RUNTIME,
 from staged_inputs import StagedInputs, reap_staged_inputs
 from comfy_model_recovery import ComfyError, ModelReadError, reader_failure, one_reader_retry
 from studio_logging import event
+from gemini_transport import gemini_failure_code, GEMINI_FAILURE_MESSAGES
 MAIN = COMFY_MAIN
 PORT = 8192
 IDLE_CLEANUP_SECONDS = 300
@@ -54,6 +55,8 @@ class RenderCancelled(ComfyError):
 
 def public_execution_failure(details):
     """Translate native diagnostic text to safe, actionable categories."""
+    code = gemini_failure_code(details)
+    if code: return GEMINI_FAILURE_MESSAGES[code]
     value = str(details).lower()
     if "out of memory" in value or "not enough memory" in value:
         return "AI worker ran out of memory. Try a smaller image or close other GPU apps."

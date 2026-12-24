@@ -3,6 +3,7 @@ import json
 import re
 import time
 from project_domain import ProjectError, require_id
+from gemini_transport import gemini_failure_code, GEMINI_FAILURE_MESSAGES
 
 _RETENTION_SECONDS = 7 * 24 * 60 * 60
 _HISTORY_URL = re.compile(r"/local/history/[0-9a-f]{32}/image/[0-9]+")
@@ -11,6 +12,7 @@ _TERMINAL = ("completed", "failed", "cancelled", "interrupted")
 
 # Persist only allowlisted categories, never raw dependency messages or prompts.
 FAILURE_MESSAGES = {
+    **GEMINI_FAILURE_MESSAGES,
     "worker_unavailable": "AI worker is unavailable. Restart Studio and try again.",
     "timeout": "The AI job timed out. Check worker status before retrying.",
     "memory": "The AI worker ran out of memory. Try a smaller image or close other GPU apps.",
@@ -20,6 +22,8 @@ FAILURE_MESSAGES = {
 }
 
 def failure_code(message):
+    code = gemini_failure_code(message)
+    if code: return code
     value = str(message or "").lower()
     if "out of memory" in value or "not enough memory" in value:
         return "memory"
@@ -162,4 +166,3 @@ class RenderJournal:
         if state == "failed":
             result["error"] = FAILURE_MESSAGES.get(error_code, "This render did not complete successfully.")
         return result
-
