@@ -60,6 +60,8 @@ def _inventory(db):
         raise ProjectError("Missing project database.")
     from contextlib import closing
     with closing(_read_db(db)) as conn:
+        from project_schema import inspect_schema
+        inspect_schema(conn)
         if (conn.execute("PRAGMA integrity_check").fetchone()[0] != "ok"
                 or conn.execute("PRAGMA foreign_key_check").fetchone()):
             raise ProjectError("Project database integrity check failed.")
@@ -143,6 +145,10 @@ def _copy(source, dest, *, restoring):
     db = source / "projects.sqlite3"
     if not db.is_file():
         raise ProjectError("Source database missing.")
+    # Reject unsupported versions before creating a destination/staging copy.
+    from project_schema import inspect_schema
+    with closing(_read_db(db)) as source_db:
+        inspect_schema(source_db)
     dest.parent.mkdir(parents=True, exist_ok=True)
     stage = Path(tempfile.mkdtemp(prefix=".fibo-backup-", dir=dest.parent))
     try:
@@ -154,6 +160,7 @@ def _copy(source, dest, *, restoring):
                 guard.execute("BEGIN IMMEDIATE")
             stage_db = stage / "projects.sqlite3"
             with closing(_read_db(db)) as src, closing(sqlite3.connect(stage_db)) as dst:
+                inspect_schema(src)
                 src.backup(dst)
                 dst.execute("PRAGMA journal_mode=DELETE")
             assets, media = _inventory(stage_db)

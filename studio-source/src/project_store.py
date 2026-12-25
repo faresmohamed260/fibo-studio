@@ -111,81 +111,20 @@ def verify_project_formats(c):
 
 
 def _install_project_formats(c):
-    """Atomic, additive migration. Existing project/revision layouts stay intact."""
-    new = not _table_exists(c, "project_formats")
-    if new:
-        verify_project_formats(c)
-    c.execute("""CREATE TABLE IF NOT EXISTS studio_workspace_revisions(
-        project_id TEXT NOT NULL, revision INTEGER NOT NULL, snapshot TEXT NOT NULL,
-        PRIMARY KEY(project_id,revision),
-        FOREIGN KEY(project_id,revision) REFERENCES revisions(project_id,revision))""")
-    if new:
-        c.execute("""CREATE TABLE project_formats(
-            project_id TEXT PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE,
-            kind TEXT NOT NULL, version INTEGER NOT NULL CHECK(version > 0))""")
-        c.execute("""INSERT INTO project_formats(project_id,kind,version)
-            SELECT p.id,CASE WHEN EXISTS(SELECT 1 FROM studio_workspace_revisions s
-            WHERE s.project_id=p.id) THEN 'workspace' ELSE 'legacy' END,1 FROM projects p""")
-    # Previous version's normal create flow inserts project, revision 1 and,
-    # for Studio, the first snapshot in the same transaction. These two
-    # compatibility triggers keep identities correct if that source is rolled
-    # back and users make new saves before applying the update again.
-    c.execute("""CREATE TRIGGER IF NOT EXISTS project_format_create
-        AFTER INSERT ON projects BEGIN
-          INSERT INTO project_formats(project_id,kind,version) VALUES(NEW.id,'legacy',1);
-        END""")
-    c.execute("""CREATE TRIGGER IF NOT EXISTS project_format_first_workspace
-        AFTER INSERT ON studio_workspace_revisions WHEN NEW.revision=1
-          AND (SELECT revision FROM projects WHERE id=NEW.project_id)=1
-          AND NOT EXISTS(SELECT 1 FROM project_assets WHERE project_id=NEW.project_id)
-          AND NOT EXISTS(SELECT 1 FROM document_history WHERE project_id=NEW.project_id)
-        BEGIN
-          UPDATE project_formats SET kind='workspace'
-          WHERE project_id=NEW.project_id AND kind='legacy' AND version=1;
-        END""")
-    if new:
-        verify_project_formats(c)
-
+    """D-02 format adoption is invoked only inside the schema owner."""
+    from project_schema import install_formats
+    install_formats(c, verify_project_formats)
 
 
 class ProjectStore:
-    def __init__(self, root):
+    def __init__(self, root, *, migration_guard_held=False):
+        from project_schema import initialize_project_database
         self.root=Path(root)
         self.blobs=self.root/"assets"
-        self.blobs.mkdir(parents=True,exist_ok=True)
         self.db=self.root/"projects.sqlite3"
-        with self.connection(True) as c:
-            version=c.execute("PRAGMA user_version").fetchone()[0]
-            if version != 3 and (version != 0 or _table_exists(c,"projects")):
-                raise ProjectError("Unsupported project database schema. Use a compatible Studio release.",409)
-            schema = """
-            CREATE TABLE IF NOT EXISTS projects(
-              id TEXT PRIMARY KEY, name TEXT NOT NULL, revision INTEGER NOT NULL,
-              created TEXT NOT NULL, updated TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
-            CREATE TABLE IF NOT EXISTS revisions(
-              project_id TEXT NOT NULL REFERENCES projects(id), revision INTEGER NOT NULL,
-              document TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(project_id,revision));
-            CREATE TABLE IF NOT EXISTS assets(
-              id TEXT PRIMARY KEY, width INTEGER NOT NULL, height INTEGER NOT NULL,
-              bytes INTEGER NOT NULL, created TEXT NOT NULL);
-            CREATE TABLE IF NOT EXISTS project_assets(
-              project_id TEXT NOT NULL REFERENCES projects(id), asset_id TEXT NOT NULL REFERENCES assets(id),
-              name TEXT NOT NULL, created TEXT NOT NULL, PRIMARY KEY(project_id,asset_id));
-            CREATE TABLE IF NOT EXISTS document_history(
-              project_id TEXT PRIMARY KEY REFERENCES projects(id),
-              past TEXT NOT NULL DEFAULT '[]', future TEXT NOT NULL DEFAULT '[]');
-            CREATE TABLE IF NOT EXISTS document_requests(
-              project_id TEXT NOT NULL REFERENCES projects(id), request_id TEXT NOT NULL,
-              payload_hash TEXT NOT NULL, result_revision INTEGER NOT NULL,
-              PRIMARY KEY(project_id,request_id));
-            """
-            for statement in schema.split(";"):
-                if statement.strip(): c.execute(statement)
-            _install_project_formats(c)
-            if c.execute("PRAGMA user_version").fetchone()[0] == 0:
-                c.execute("PRAGMA user_version=3")
-        with self.connection(transaction=False) as c:
-            c.execute("PRAGMA journal_mode=WAL")
+        initialize_project_database(self.db, _install_project_formats, verify_project_formats,
+                                    guard_held=migration_guard_held)
+        self.blobs.mkdir(parents=True,exist_ok=True)
 
     @contextmanager
     def connection(self, write=False, transaction=True):

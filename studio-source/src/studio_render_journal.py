@@ -102,22 +102,6 @@ class RenderJournal:
     def recover(self):
         with self.store.connection(write=True) as db:
             db.execute("""
-                CREATE TABLE IF NOT EXISTS studio_render_journal (
-                  id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL,
-                  updated_at REAL NOT NULL, results_json TEXT NOT NULL DEFAULT '[]', project_id TEXT, error_code TEXT, partial_errors_json TEXT NOT NULL DEFAULT '[]', history_error INTEGER NOT NULL DEFAULT 0
-                )
-            """)
-            columns = {row[1] for row in db.execute("PRAGMA table_info(studio_render_journal)")}
-            if "project_id" not in columns:
-                db.execute("ALTER TABLE studio_render_journal ADD COLUMN project_id TEXT")
-            if "error_code" not in columns:
-                db.execute("ALTER TABLE studio_render_journal ADD COLUMN error_code TEXT")
-            if "partial_errors_json" not in columns:
-                db.execute("ALTER TABLE studio_render_journal ADD COLUMN partial_errors_json TEXT NOT NULL DEFAULT '[]'")
-            if "history_error" not in columns:
-                db.execute("ALTER TABLE studio_render_journal ADD COLUMN history_error INTEGER NOT NULL DEFAULT 0")
-            db.execute("CREATE INDEX IF NOT EXISTS studio_render_project_state ON studio_render_journal(project_id,state)")
-            db.execute("""
                 UPDATE studio_render_journal SET state=CASE WHEN state='cancelling'
                     THEN 'cancelled' ELSE 'interrupted' END, updated_at=?
                 WHERE state IN ('pending','running','cancelling')

@@ -3,35 +3,7 @@ import argparse, contextlib, hashlib, json, os, re
 from pathlib import Path
 from project_store import ProjectStore, ProjectError, require_id, verify_project_formats
 
-@contextlib.contextmanager
-def exclusive(root):
-    root=Path(root)
-    root.mkdir(parents=True,exist_ok=True)
-    f=(root/".studio-maintenance.lock").open("a+b")
-    locked=False
-    try:
-        if f.seek(0,2)==0:f.write(b"\0");f.flush()
-        f.seek(0)
-        try:
-            if os.name=="nt":
-                import msvcrt
-                msvcrt.locking(f.fileno(),msvcrt.LK_NBLCK,1)
-            else:
-                import fcntl
-                fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
-            locked=True
-        except OSError as e:raise ProjectError("Project store is in use; stop Studio and other maintenance first.",409) from e
-        yield
-    finally:
-        if locked:
-            f.seek(0)
-            if os.name=="nt":
-                import msvcrt
-                msvcrt.locking(f.fileno(),msvcrt.LK_UNLCK,1)
-            else:
-                import fcntl
-                fcntl.flock(f,fcntl.LOCK_UN)
-        f.close()
+from project_schema import exclusive
 
 def tables(c):
     return {r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -92,7 +64,7 @@ def maintain(root,pid=None,purge=False,apply_token=None):
     if not (root/"projects.sqlite3").is_file():raise ProjectError("Project database does not exist.")
     if pid is not None:require_id(pid)
     with exclusive(root):
-        store=ProjectStore(root)
+        store=ProjectStore(root,migration_guard_held=True)
         with store.connection(True) as c:
             plan=_plan(c,store,pid,purge)
             if apply_token is None:return plan
