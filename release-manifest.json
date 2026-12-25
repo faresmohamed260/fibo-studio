@@ -2,8 +2,8 @@
   "format": "studio-pinokio-release-v1",
   "platform": "win32-x64",
   "studio": {
-    "source_revision": "dadc7a0c1b488ad6ed9a7f309d35014ef0a495ed",
-    "sha256": "5e1dee58f55271ddc6bffc92e96e65ff969a53809a2eaab98a6a87a53b9013c1",
+    "source_revision": "01166c87bb49742e20ae721dc1e0800bc3fda844",
+    "sha256": "64810530ae765a5437bba2ae35fea498a3e15ce2ceab1868377c1ac42c8b5183",
     "source_archive_sha256": "08a1fe8b2f4ca9953e48508d0fe219a542a34ba5ef5305b830eb0acaf944d72e",
     "worker_failure_source_revision": "9d040c36552816e4431d9aa9973b9dc9ea34873a"
   },

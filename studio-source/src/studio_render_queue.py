@@ -10,7 +10,7 @@ from threading import Event
 from aiohttp import web
 from studio_logging import event
 from project_domain import ProjectError
-from studio_render_journal import failure_code, FAILURE_MESSAGES
+from studio_render_journal import failure_code, FAILURE_MESSAGES, partial_errors, display_partial_errors
 
 
 def without_removed_controls(data):
@@ -171,6 +171,9 @@ class RenderQueue:
                         record["outcome"].update(payload)
                     elif payload.get("cancelled"):
                         record["outcome"]["cancelled"] = True
+                    if payload.get("errors"):
+                        record["partial_errors"] = payload["errors"]
+                        record["outcome"]["errors"] = display_partial_errors(partial_errors(payload["errors"]))
                     return response
             except asyncio.CancelledError:
                 # An interrupted coroutine must not look like a successful job.
@@ -191,11 +194,17 @@ class RenderQueue:
                 outcome = ("failed" if (status is not None and status >= 400) or record["outcome"].get("batch_error")
                            else "cancelled" if record["outcome"].get("cancelled") or (started_at is None and record["cancel"].is_set())
                            else "completed" if status is not None else "interrupted")
+                terminal_details = {}
+                if record.get("partial_errors"):
+                    terminal_details["errors"] = record["partial_errors"]
+                if record["outcome"].get("history_error"):
+                    terminal_details["history_error"] = True
                 if outcome == "failed":
                     code = failure_code(record["outcome"].get("error") or record["outcome"].get("batch_error"))
-                    self.journal.finish(job_id, outcome, record["images"], error_code=code)
+                    self.journal.finish(job_id, outcome, record["images"], error_code=code, **terminal_details)
                 else:
-                    self.journal.finish(job_id, outcome, record["images"])
+                    self.journal.finish(job_id, outcome, record["images"], **terminal_details)
+                record["terminal_outcome"] = outcome
                 event("render_finished", logging.WARNING if outcome == "failed" else logging.INFO,
                       job_id=job_id, operation=operation, outcome=outcome, status=status,
                       render_ms=round((time.perf_counter() - started_at) * 1000) if started_at is not None else None)
@@ -209,6 +218,10 @@ class RenderQueue:
         except asyncio.CancelledError:
             if task.cancelled() and record["outcome"].get("cancelled"):
                 return web.json_response({"images": [], "errors": [], "cancelled": True})
+            # A cancelled HTTP waiter is not a cancelled render. The receipt is useful
+            # to callers that can still receive it; clients recover by their original ID.
+            if not task.done():
+                return web.json_response({"id": job_id, "state": record["state"]}, status=202)
             raise
 
     async def queue_status(self, request):
@@ -231,6 +244,7 @@ class RenderQueue:
             "cancelling": record["cancel"].is_set(),
             "images": record["images"],
             **record["outcome"],
+            **({"outcome": record["terminal_outcome"]} if "terminal_outcome" in record else {}),
         }, headers={"Cache-Control": "no-store"})
 
     async def cancel_render(self, request):
@@ -252,6 +266,7 @@ class RenderQueue:
             record["state"] = "finished"
             record["finished"] = time.monotonic()
             record["outcome"]["cancelled"] = True
+            record["terminal_outcome"] = "cancelled"
             task = record.pop("task", None)
             if task is not None:
                 task.cancel()

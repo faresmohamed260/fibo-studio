@@ -3383,6 +3383,7 @@ const $ = (id) => document.getElementById(id);
     if (payload.batch_error) report(payload.batch_error);
     else if (payload.history_error) report("Images finished, but Studio could not save this run to History.");
     else if (payload.cancelled) report(images.length ? "Cancelled. Finished images are in History." : "Cancelled.");
+    else if (payload.errors?.length) report("Finished with "+payload.errors.length+" failed images; successful results saved in History.");
     else {
       const vgl = images.reduce((total, image) => total + (image.vgl_seconds || 0), 0);
       const seconds = images.reduce((total, image) => total + (image.seconds || 0), 0);
@@ -5533,12 +5534,35 @@ const $ = (id) => document.getElementById(id);
   }
 
   const queueStorageKey = "fibo-studio-render-queue";
+  // Per-job durable identity keys; no prompts, tokens, media or replay bodies.
+  const receiptPrefix = "fibo-studio-render-receipt-v1:";
+  const receiptModes = ["generate","edit","background","upscale"];
   const validQueueJob = job => Boolean(job && /^[a-f0-9]{32}$/.test(job.id) &&
-    Object.hasOwn(draftFields, job.mode) && job.request);
+    Object.hasOwn(draftFields, job.mode) && job.request && !job.recoveryOnly);
+  function rememberReceipt(job){
+    const count=Number(job.request.image_count)||1;
+    const receipt={id:job.id,mode:job.mode,count:Math.max(1,Math.min(32,count))};
+    try{localStorage.setItem(receiptPrefix+job.id,JSON.stringify(receipt));}
+    catch{throw Error("Studio could not save the render receipt. No render was submitted.");}
+  }
+  function readReceipts(){
+    const list=[];
+    try{
+      for(let i=0;i<localStorage.length;i++){
+        const key=localStorage.key(i);
+        if(!key?.startsWith(receiptPrefix))continue;
+        let value;try{value=JSON.parse(localStorage.getItem(key));}catch{continue;}
+        if(!value||!receiptModes.includes(value.mode)||!/^[a-f0-9]{32}$/.test(value.id)||key!==receiptPrefix+value.id)continue;
+        list.push({id:value.id,mode:value.mode,recoveryOnly:true,request:{image_count:Math.max(1,Math.min(32,Number(value.count)||1))}});
+      }
+    }catch{}
+    return list;
+  }
   const savedQueue = readSession(queueStorageKey);
   const legacyJob = readSession(renderStorageKey);
   const queueJobs = Array.isArray(savedQueue) ? savedQueue.filter(validQueueJob) : [];
   if (validQueueJob(legacyJob) && !queueJobs.some(job => job.id === legacyJob.id)) queueJobs.unshift(legacyJob);
+  for(const receipt of readReceipts())if(!queueJobs.some(job=>job.id===receipt.id))queueJobs.push(receipt);
   writeSession(renderStorageKey, null);
   let serverQueue = [];
   let queueViewKey = "";
@@ -5546,7 +5570,7 @@ const $ = (id) => document.getElementById(id);
   const cancellingJobs = new Set();
 
   function saveQueue() {
-    writeSession(queueStorageKey, queueJobs);
+    writeSession(queueStorageKey, queueJobs.filter(validQueueJob));
   }
 
   function queueNotice(message) {
@@ -5595,7 +5619,7 @@ const $ = (id) => document.getElementById(id);
     const focusedId = list.contains(document.activeElement) ? document.activeElement.dataset.queueJob : null;
     StudioReact.queue(list,{entries:queueJobs.map(job=>{
       const entry=queueEntry(job.id);
-      const mode=job.mode==="edit"?"Image edit":"Text to image",title=job.request.instruction||mode;
+      const mode=({edit:"Image edit",generate:"Text to image",background:"Remove background",upscale:"Upscale"})[job.mode],title=job.request.instruction||mode;
       const running=entry?.state==="running",stopping=entry?.cancelling||cancellingJobs.has(job.id);
       const position=serverQueue.filter(item=>item.state==="pending").indexOf(entry)+1,count=job.request.image_count;
       const progress=stopping?"Cancelling…":running?"Rendering "+entry.completed+"/"+count:position?"Pending #"+position:"Checking status…";
@@ -5670,34 +5694,43 @@ const $ = (id) => document.getElementById(id);
     const job = { id, mode, request };
     const waiting = queueJobs.length > 0 || serverQueue.length > 0;
     saveDraft(mode);
+    rememberReceipt(job);
     queueJobs.push(job);
     saveQueue();
     drawQueue();
     const {first_layer:_firstLayer,...renderRequest}=request;
-    let response;
-    try {
-      response = await fetch("/local/" + mode, {
-        method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...renderRequest, job_id: id, preview_id: id, enqueue: true }),
-        signal: AbortSignal.timeout(7000),
-      });
-    } catch {
-      // The server may have received it. Look up the same ID instead of submitting it again.
-      queueNotice("Checking whether Studio received the render…");
-      startNextRender();
-      return;
-    }
-    if (response.status !== 202) {
-      forgetActiveRender(job);
-      const payload = await response.json().catch(() => ({}));
-      throw new Error(payload.error || "Studio could not queue the render.");
-    }
-    if (waiting) queueNotice("Added to the render queue.");
+    const acknowledged=await submitRenderReceipt(job,"/local/"+mode,{...renderRequest,preview_id:id});
+    if (acknowledged&&waiting) queueNotice("Added to the render queue.");
     void refreshQueue();
     startNextRender();
   }
 
+  async function submitRenderReceipt(job,path,body){
+    let response;
+    try{
+      response=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...body,job_id:job.id,enqueue:true}),signal:AbortSignal.timeout(7000)});
+    }catch{
+      queueNotice("Checking whether Studio received the render…");
+      return false;
+    }
+    if(response.status===202)return true;
+    // Duplicate ID or server failure can follow admission; never POST again.
+    if(!response.ok){
+      const payload=await response.json().catch(()=>({}));
+      if((response.status===409&&payload.error==="This render ID has already been submitted.")||response.status>=500){
+        job.admissionError=payload.error;
+        queueNotice("Checking whether Studio received the render…");
+        return false;
+      }
+      forgetActiveRender(job);
+      throw Error(payload.error||"Studio could not queue the render.");
+    }
+    return false;
+  }
+
   function forgetActiveRender({ id }) {
+    try{localStorage.removeItem(receiptPrefix+id);}catch{}
     const index = queueJobs.findIndex(job => job.id === id);
     if (index !== -1) {
       queueJobs.splice(index, 1);
@@ -5710,9 +5743,11 @@ const $ = (id) => document.getElementById(id);
   let followingQueue = false;
 
   function startNextRender() {
-    if (followingQueue || !queueJobs.length) return;
+    const next=queueJobs.find(job=>!job.toolLocal);
+    if (followingQueue || !next) return;
     followingQueue = true;
-    void recoverRender(queueJobs[0], historyReady).then(completed => {
+    const recover=next.recoveryOnly?recoverReceipt:recoverRender;
+    void recover(next, historyReady).then(completed => {
       followingQueue = false;
       if (completed) startNextRender();
       else setTimeout(startNextRender, 3000);
@@ -5940,6 +5975,66 @@ const $ = (id) => document.getElementById(id);
     requestAnimationFrame(restoreScroll);
   }
 
+  // Reopened tabs recover to History, not an unrelated layer or unapproved preview.
+  async function pollReceipt(id){
+    let missing=0,failures=0;
+    for(;;){
+      try{
+        const response=await fetch("/local/render/"+id,{cache:"no-store",signal:AbortSignal.timeout(5000)});
+        if(response.status===404){
+          if(++missing>=6)return {absent:true};
+        }else{
+          if(!response.ok)throw Error("Render status unavailable.");
+          const payload=await response.json();missing=0;
+          if(payload.finished)return payload;
+        }
+        failures=0;
+      }catch{
+        missing=0;
+        if(++failures>=8){queueNotice("Render status is temporarily unavailable. Still checking…");failures=0;}
+      }
+      await new Promise(resolve=>setTimeout(resolve,900));
+    }
+  }
+  async function recoverReceipt(job,ready){
+    try{
+      await ready;
+      const payload=await pollReceipt(job.id);
+      if(payload.absent){
+        queueNotice("No record for the previous render. Check History before retrying.");
+      }else{
+        await loadSavedHistory();
+        // Merge saved references, including results beyond the recent History list.
+        const groups=new Map();
+        for(const image of payload.images||[]){
+          if(!image.history_id||!/^\/local\/history\/[0-9a-f]{32}\/image\/\d+$/.test(image.image_data))continue;
+          if(!groups.has(image.history_id))groups.set(image.history_id,[]);
+          groups.get(image.history_id).push(image);
+        }
+        for(const [id,images] of groups){
+          const cover=docState.history.find(item=>item.historyId===id);
+          const prior=cover?.batch??(cover?[cover]:[]);
+          const results=[...prior];
+          for(const image of images)if(!results.some(item=>item.uri.split("?")[0]===image.image_data))results.push({...createRenderResult(image,job.mode,{}),request:null});
+          if(results.length){
+            if(results.length>1)for(const item of results)item.batch=results;
+            docState.history=[results[0],...docState.history.filter(item=>item.historyId!==id)];
+          }
+        }
+        renderHistory();
+        const count=[...groups.values()].reduce((n,items)=>n+items.length,0),failed=(payload.errors||[]).length;
+        const saved=count?" "+count+" result"+(count===1?"":"s")+" saved in History.":"";
+        const message=payload.cancelled?"Render cancelled."+saved:payload.error||payload.batch_error?(payload.error||payload.batch_error)+saved:payload.history_error?"Images finished, but Studio could not save all results to History."+saved:failed?"Render partially completed."+saved+" "+failed+" failed.":count?"Render recovered."+saved:"Render finished; no saved results are available.";
+        queueNotice(message);
+      }
+      forgetActiveRender(job);
+      return true;
+    }catch{
+      queueNotice("Render recovery is temporarily unavailable. Still checking…");
+      return false;
+    }
+  }
+
   async function recoverRender(saved, historyReady) {
     const { mode, id, request } = saved;
     const report = mode === "edit" ? setStatus : generationStatus;
@@ -5951,6 +6046,7 @@ const $ = (id) => document.getElementById(id);
     let preview = null;
     let missing = 0;
     let failures = 0;
+    let terminalSeen = false;
     try {
       await historyReady;
       const keepLiveView = savedView && mode === activeMode;
@@ -5967,7 +6063,7 @@ const $ = (id) => document.getElementById(id);
           if (response.status === 404) {
             if (++missing >= 6) {
               forgetActiveRender(job);
-              throw new Error("The previous render is no longer available.");
+              throw new Error(saved.admissionError||"No record for the previous render. Check History before retrying.");
             }
           } else {
             if (!response.ok) throw new Error("Render status unavailable.");
@@ -5977,6 +6073,7 @@ const $ = (id) => document.getElementById(id);
           failures = 0;
         } catch (error) {
           if (missing >= 6) throw error;
+          missing = 0;
           if (++failures >= 8) {
             if (!savedView) queueNotice("Render status is temporarily unavailable.");
             failures = 0;
@@ -6009,13 +6106,21 @@ const $ = (id) => document.getElementById(id);
             updatePreview();
           }
           if (payload.finished) {
+            terminalSeen = true;
             if (restoreLiveView === savedView) restoreLiveView = null;
-            forgetActiveRender(job);
-            if (payload.error) throw new Error(payload.error);
+            if (!payload.images.length && !payload.cancelled) {
+              forgetActiveRender(job);
+              throw new Error(payload.error||payload.batch_error||(payload.history_error?"Images finished, but Studio could not save this run to History.":"Render finished without saved results."));
+            }
             if (mode === activeMode) saveDraft(mode);
             activeRender = null;
             syncCancelButtons();
-            await showRenderBatch({ ...payload, streamedResults: job.batch }, mode, request);
+            if(payload.error){
+              await loadSavedHistory();
+              report(payload.error);
+              queueNotice("Render did not complete successfully. Finished images are in History.");
+            }else await showRenderBatch({ ...payload, streamedResults: job.batch }, mode, request);
+            forgetActiveRender(job);
             if (keepLiveView) void revealRestoredStage();
             return true;
           }
@@ -6028,6 +6133,9 @@ const $ = (id) => document.getElementById(id);
       syncCancelButtons();
       report(error.message);
       queueNotice(error.message);
+      if(terminalSeen&&queueJobs.some(item=>item.id===id)){
+        saved.recoveryOnly=true;saveQueue();
+      }
       if (savedView) void revealRestoredStage();
       return !queueJobs.some(item => item.id === id);
     } finally {
@@ -8154,10 +8262,16 @@ const $ = (id) => document.getElementById(id);
       toolOperation.phase=label;toolOperation.detail="Processing request · original image stays visible";syncLayerPanel();updatePreview();
       toolOperation.jobId=Array.from(crypto.getRandomValues(new Uint8Array(16)),b=>b.toString(16).padStart(2,"0")).join("");updatePreview();
       const layerInput=sources.find(({file})=>file.path===origin)?.path;
-      const response=await fetch(upscale?"/local/upscale":"/local/background-removal",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({project_id:projectId,sources:sources.map(item=>item.path),settings:!upscale&&origin?{}:settings,layer_source:layerInput,job_id:toolOperation.jobId})});
-      const payload=await response.json();if(!response.ok)throw new Error(payload.error||(upscale?"Upscale failed.":"Background removal failed."));
+      const job={id:toolOperation.jobId,mode:upscale?"upscale":"background",toolLocal:true,request:{image_count:sources.length}};
+      rememberReceipt(job);
+      queueJobs.push(job);drawQueue();void refreshQueue();
+      await submitRenderReceipt(job,upscale?"/local/upscale":"/local/background-removal",{project_id:projectId,sources:sources.map(item=>item.path),settings:!upscale&&origin?{}:settings,layer_source:layerInput});
+      const payload=await pollReceipt(job.id);
+      if(payload.absent){forgetActiveRender(job);throw Error(job.admissionError||"No record for the previous render. Check History before retrying.");}
+      if(payload.error&&!payload.images?.length){forgetActiveRender(job);throw Error(payload.error);}
+      if(payload.cancelled||payload.error){await loadSavedHistory();forgetActiveRender(job);if(payload.error)throw Error(payload.error);}
       if(payload.cancelled){bgStatus="Operation cancelled · original layer unchanged";queueNotice(bgStatus);return;}
-      if(!Array.isArray(payload.images)||!payload.images.length)throw Error("No images were processed. Your original is unchanged. Try again.");
+      if(!Array.isArray(payload.images)||!payload.images.length){forgetActiveRender(job);throw Error("No images were processed. Your original is unchanged. Try again.");}
       const results=payload.images.map(image=>createRenderResult(image,upscale?"upscale":"background",{source:sources[image.source_index].path,...(!upscale&&origin?{threshold:0,edge_expand:0,edge_softness:0,fill_holes:false,max_hole_size:5}:settings),transparent:Boolean(image.transparent)}));
       if(results.length>1)for(const result of results)result.batch=results;
       const cover=results[0];
@@ -8165,10 +8279,10 @@ const $ = (id) => document.getElementById(id);
       renderHistory();
       const failed=uploadErrors.length+(payload.errors||[]).length;
       bgStatus="Done · "+results.length+" of "+files.length+" images"+(failed?" · "+failed+" failed":"");
-      if(projectId!==currentRenderProjectId()){queueNotice("Processed images saved in Assets for another project.");return;}
+      if(projectId!==currentRenderProjectId()){forgetActiveRender(job);queueNotice("Processed images saved in Assets for another project.");return;}
       const affected=results.find(result=>result.request.source===layerInput);
-      const guard=()=>activeMode==="edit" && selectedLayerId===originLayer && layerById(originLayer)?.path===origin && state.sourcePath===origin && !backgroundMode;
-      if(affected){
+      const guard=()=>activeMode==="edit" && selectedLayerId===originLayer && layerById(originLayer)?.path===origin && backgroundMode && upscaleMode===upscale && toolLayerId===originLayer && toolOrigin===origin;
+      if(affected&&guard()){
         aiPreview=affected;
         if(!upscale){aiRaw=affected;bgDetectedRaw=affected;aiMaskSource=layerInput;aiAppliedSettings=JSON.stringify({threshold:0,edge_expand:0,edge_softness:0,fill_holes:false,max_hole_size:5});
 
@@ -8180,8 +8294,13 @@ const $ = (id) => document.getElementById(id);
         queueNotice("Processed images saved in Assets.");
       }
       if(failed)queueNotice(failed+" images failed; successful results saved in Assets.");
+      forgetActiveRender(job);
     }catch(error){bgError=error.message||"Could not process the image. Try again.";bgStatus=bgError;void loadSavedHistory();}
-    finally{toolOperation=null;bgBusy=false;$("upscale-factor").disabled=$("upscale-creativity").disabled=false;$("bg-file").disabled=false;$("bg-choose").disabled=false;$("bg-clear").disabled=false;for(const id of [...Object.keys(bgSettingsFields),"bg-fill-holes"])$(id).disabled=false;$("bg-max-hole").disabled=!$("bg-fill-holes").checked;renderStatus();}
+     finally{
+       // If presentation failed after admission, retain the durable receipt.
+       const unfinished=queueJobs.find(j=>j.id===toolOperation?.jobId&&j.toolLocal);
+       if(unfinished){unfinished.toolLocal=false;unfinished.recoveryOnly=true;startNextRender();}
+       toolOperation=null;bgBusy=false;$("upscale-factor").disabled=$("upscale-creativity").disabled=false;$("bg-file").disabled=false;$("bg-choose").disabled=false;$("bg-clear").disabled=false;for(const id of [...Object.keys(bgSettingsFields),"bg-fill-holes"])$(id).disabled=false;$("bg-max-hole").disabled=!$("bg-fill-holes").checked;renderStatus();}
   };
   $("ai-cancel-run").onclick=async()=>{
     const op=toolOperation;if(!op?.jobId||op.cancelling)return;

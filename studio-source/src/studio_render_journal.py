@@ -38,6 +38,26 @@ def failure_code(message):
     return "job_failed"
 
 
+def partial_errors(errors):
+    """Keep only bounded source indexes and allowlisted failure categories."""
+    result = []
+    seen = set()
+    for item in errors if isinstance(errors, list) else []:
+        if not isinstance(item, dict):
+            continue
+        index = item.get("index")
+        if type(index) is not int or not 0 <= index < 32 or index in seen:
+            continue
+        seen.add(index)
+        result.append({"index": index, "code": failure_code(item.get("error"))})
+    return result
+
+
+def display_partial_errors(errors):
+    return [{"index": item["index"], "error": FAILURE_MESSAGES.get(item["code"], FAILURE_MESSAGES["job_failed"])}
+            for item in errors]
+
+
 def _references(images):
     """Keep only saved-media pointers and display metadata, never request data."""
     result = []
@@ -84,7 +104,7 @@ class RenderJournal:
             db.execute("""
                 CREATE TABLE IF NOT EXISTS studio_render_journal (
                   id TEXT PRIMARY KEY, kind TEXT NOT NULL, state TEXT NOT NULL,
-                  updated_at REAL NOT NULL, results_json TEXT NOT NULL DEFAULT '[]', project_id TEXT, error_code TEXT
+                  updated_at REAL NOT NULL, results_json TEXT NOT NULL DEFAULT '[]', project_id TEXT, error_code TEXT, partial_errors_json TEXT NOT NULL DEFAULT '[]', history_error INTEGER NOT NULL DEFAULT 0
                 )
             """)
             columns = {row[1] for row in db.execute("PRAGMA table_info(studio_render_journal)")}
@@ -92,6 +112,10 @@ class RenderJournal:
                 db.execute("ALTER TABLE studio_render_journal ADD COLUMN project_id TEXT")
             if "error_code" not in columns:
                 db.execute("ALTER TABLE studio_render_journal ADD COLUMN error_code TEXT")
+            if "partial_errors_json" not in columns:
+                db.execute("ALTER TABLE studio_render_journal ADD COLUMN partial_errors_json TEXT NOT NULL DEFAULT '[]'")
+            if "history_error" not in columns:
+                db.execute("ALTER TABLE studio_render_journal ADD COLUMN history_error INTEGER NOT NULL DEFAULT 0")
             db.execute("CREATE INDEX IF NOT EXISTS studio_render_project_state ON studio_render_journal(project_id,state)")
             db.execute("""
                 UPDATE studio_render_journal SET state=CASE WHEN state='cancelling'
@@ -140,25 +164,31 @@ class RenderJournal:
                 WHERE id=? AND state IN ('running','cancelling')
             """, (_references(images), time.time(), job_id))
 
-    def finish(self, job_id, outcome, images, *, error_code=None):
+    def finish(self, job_id, outcome, images, *, error_code=None, errors=None, history_error=False):
         if outcome not in _TERMINAL:
             raise ValueError("Invalid render outcome.")
         with self.store.connection(write=True) as db:
             db.execute("""
-                UPDATE studio_render_journal SET state=?,updated_at=?,results_json=?,error_code=?
+                UPDATE studio_render_journal SET state=?,updated_at=?,results_json=?,error_code=?,partial_errors_json=?,history_error=?
                 WHERE id=? AND state IN ('pending','running','cancelling')
-            """, (outcome, time.time(), _references(images), error_code if outcome == "failed" and error_code in FAILURE_MESSAGES else None, job_id))
+            """, (outcome, time.time(), _references(images), error_code if outcome == "failed" and error_code in FAILURE_MESSAGES else None, json.dumps(partial_errors(errors),separators=(",",":")), int(bool(history_error)), job_id))
 
     def status(self, job_id):
         with self.store.connection() as db:
             row = db.execute("""
-                SELECT state,results_json,error_code FROM studio_render_journal WHERE id=? AND updated_at>=?
+                SELECT state,results_json,error_code,partial_errors_json,history_error FROM studio_render_journal WHERE id=? AND updated_at>=?
             """, (job_id, time.time() - _RETENTION_SECONDS)).fetchone()
         if row is None:
             return None
-        state, results, error_code = row
+        state, results, error_code, errors, history_error = row
         result = {"finished": state not in _ACTIVE, "state": state if state in _ACTIVE else "finished",
                   "cancelling": state == "cancelling", "images": json.loads(results)}
+        if state in _TERMINAL:
+            result["outcome"] = state
+        if errors and json.loads(errors):
+            result["errors"] = display_partial_errors(json.loads(errors))
+        if history_error:
+            result["history_error"] = True
         if state == "cancelled":
             result["cancelled"] = True
         if state == "interrupted":
