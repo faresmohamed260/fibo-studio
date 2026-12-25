@@ -344,8 +344,8 @@
     "sha256": "62a03ce726df17a6fb8214ad753faeaaa1de1654803b284f3dc690518a16a4aa"
   },
   "src/project_api.py": {
-    "bytes": 11929,
-    "sha256": "0d318b3879146a22fe0ee12e32a24e3ec0326004e489a3afa6dd3bc72abae5e7"
+    "bytes": 10919,
+    "sha256": "79693cedcb471db173904718186eaaa54dee8e06c727d2bb9103f77821e994b2"
   },
   "src/project_backup.py": {
     "bytes": 9944,
@@ -360,8 +360,8 @@
     "sha256": "ddda884a89d52739e51fa667b717b0c5e058a48e924213808d56041632065a53"
   },
   "src/project_portability.py": {
-    "bytes": 5792,
-    "sha256": "bb769117538b196eafea07f7081ef2f326fd3a580bfdf5d3498b44572dcfa90a"
+    "bytes": 967,
+    "sha256": "6e6add8b65b25d690cd35717dc0ae03e35e640f75d00bf352a2e96bd1c7bea27"
   },
   "src/project_schema.py": {
     "bytes": 17626,

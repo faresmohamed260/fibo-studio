@@ -25,8 +25,8 @@ class ProjectAPI:
             web.post(project+"/actions",self.legacy(self.actions)),web.get(project+"/history-state",self.legacy(self.history_state)),
             web.post(project+"/undo",self.legacy(self.undo)),web.post(project+"/redo",self.legacy(self.redo)),
             web.get(project+"/composite",self.legacy(self.composite)),
-            web.get(project+"/export",self.legacy(self.export_image)),web.get(project+"/package",self.legacy(self.package)),
-            web.post(base+"/import-package",self.import_package),web.post(project+"/import-history",self.legacy(self.import_history)),
+            web.get(project+"/export",self.legacy(self.export_image)),
+            web.post(project+"/import-history",self.legacy(self.import_history)),
             web.get(project+"/assets",self.legacy(self.assets)),web.post(project+"/assets",self.legacy(self.upload)),
             web.get(project+r"/assets/{aid:[0-9a-f]{64}}",self.legacy(self.asset)),
         ])
@@ -53,21 +53,6 @@ class ProjectAPI:
         async with self.render_lock:
             rev,data=await asyncio.to_thread(export_image,self.store,r.match_info["pid"],rev,selected,fmt,quality,matte,q.get("scope")=="layer")
         return web.Response(body=data,content_type="image/"+fmt,headers={"Cache-Control":"no-store","X-Project-Revision":str(rev)})
-
-    async def package(self,r):
-        from project_portability import package
-        async with self.render_lock:data=await asyncio.to_thread(package,self.store,r.match_info["pid"])
-        return web.Response(body=data,content_type="application/zip",headers={"Cache-Control":"no-store","Content-Disposition":"attachment; filename=project.fibo.zip"})
-
-    async def import_package(self,r):
-        from project_portability import unpack,LIMIT
-        reader=await r.multipart();field=await reader.next()
-        if field is None or field.name!="file":raise ProjectError("Choose a project package.")
-        data=bytearray()
-        while chunk:=await field.read_chunk():
-            data.extend(chunk)
-            if len(data)>LIMIT:raise ProjectError("Package exceeds 128 MiB.",413)
-        async with self.render_lock:return await self.call(unpack,self.store,bytes(data),status=201)
 
     async def import_history(self,r):
         from project_store import require_id,integer
