@@ -4,8 +4,11 @@ import math
 import re
 import uuid
 
-MAX_PIXELS = 32_000_000
-MAX_UPLOAD = 24 * 1024 * 1024
+from pixel_policy import LEGACY, MAX_UPLOAD_BYTES
+
+# Compatibility aliases for legacy callers.
+MAX_PIXELS = LEGACY.pixels
+MAX_UPLOAD = MAX_UPLOAD_BYTES
 MAX_LAYERS = 128
 
 class ProjectError(Exception):
@@ -55,9 +58,8 @@ def validate_document(document, allowed):
     c = document["canvas"]
     if not isinstance(c, dict) or set(c) != {"width", "height", "background"}:
         raise ProjectError("Expected canvas width, height and background.")
-    w,h=integer(c["width"],1,16384),integer(c["height"],1,16384)
-    if w*h > MAX_PIXELS:
-        raise ProjectError("Canvas exceeds 32 megapixels.")
+    try:w,h=LEGACY.validate(c["width"],c["height"],"Legacy canvas")
+    except ValueError as exc:raise ProjectError(str(exc)) from exc
     layers = document["layers"]
     if not isinstance(layers, list) or len(layers)>MAX_LAYERS:
         raise ProjectError("Expected up to 128 layers.")

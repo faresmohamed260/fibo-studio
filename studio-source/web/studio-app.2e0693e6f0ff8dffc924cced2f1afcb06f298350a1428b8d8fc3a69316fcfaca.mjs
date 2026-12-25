@@ -695,6 +695,11 @@ StudioReact.promptField(document.getElementById("generation-prompt-react-host"),
 })();
 ;
 
+// GENERATED from src/pixel_policy.py; release pin verification checks exact policy.
+const PIXEL_POLICY={"generate":{"minimum":256,"pixels":1572864,"side":1536,"stride":16},"legacy":{"minimum":1,"pixels":32000000,"side":16384,"stride":1},"modern":{"minimum":1,"pixels":64000000,"side":16384,"stride":1},"outpaintTile":{"minimum":256,"pixels":1048576,"side":1536,"stride":16},"uploadBytes":25165824,"upscale":{"minimum":1,"pixels":32000000,"side":16384,"stride":1}};
+const validPixelSize=(w,h,b=PIXEL_POLICY.modern)=>Number.isInteger(w)&&Number.isInteger(h)&&w>=b.minimum&&h>=b.minimum&&w<=b.side&&h<=b.side&&w%b.stride===0&&h%b.stride===0&&w*h<=b.pixels;
+const pixelLimitMessage=(w,h,b,label)=>label+": "+w+" × "+h+" does not meet the limit of "+b.pixels.toLocaleString("en-US")+" pixels ("+(b.pixels/1000000)+" MP), "+b.minimum+"–"+b.side.toLocaleString("en-US")+" px per side"+(b.stride>1?", multiples of "+b.stride:"")+".";
+const uploadLimitMessage="Image upload exceeds "+PIXEL_POLICY.uploadBytes/1024/1024+" MiB.";
 const $ = (id) => document.getElementById(id);
   document.addEventListener("dragstart", event => event.preventDefault(), true);
   // Prevent browser navigation from files dropped outside a supported upload target.
@@ -865,10 +870,11 @@ const $ = (id) => document.getElementById(id);
   }
 
   async function uploadFile(file,internal=false) {
+    if(file.size>PIXEL_POLICY.uploadBytes)throw Error(uploadLimitMessage);
     const form = new FormData();
     form.append("files", file);
     const resp = await fetch(internal==="mask"?"/local/project-media/mask":"/gradio_api/upload"+(internal?"?purpose=layer":""), { method: "POST", body: form });
-    if (!resp.ok) throw new Error(`Upload failed (${resp.status})`);
+    if (!resp.ok){const body=await resp.json().catch(()=>({}));throw Error(body.error||`Upload failed (${resp.status})`);}
     const paths = await resp.json();
     return Array.isArray(paths) ? paths[0] : paths;
   }
@@ -3035,9 +3041,9 @@ const $ = (id) => document.getElementById(id);
       $("status").textContent=bgStatus;
       previewStage.setAttribute("aria-busy",String(bgBusy));
       const factor=Number($("upscale-factor").value), image=$("bg-original");
-      const {width:w,height:h}=layerPixelSize(toolLayerId?layerById(toolLayerId):null,image),tooLarge=upscaleMode&&bgSource.length===1&&w*h*factor*factor>32000000;
+      const {width:w,height:h}=layerPixelSize(toolLayerId?layerById(toolLayerId):null,image),tooLarge=upscaleMode&&bgSource.length===1&&w>0&&h>0&&!validPixelSize(w*factor,h*factor,PIXEL_POLICY.upscale);
       if(upscaleMode){
-        $("upscale-dimensions").textContent=bgSource.length===1&&w&&h?(w+" × "+h+" → "+w*factor+" × "+h*factor+(tooLarge?" · exceeds 32 MP limit":"")):bgSource.length?(bgSource.length+" images · "+factor+"×"):"Choose source images";
+        $("upscale-dimensions").textContent=bgSource.length===1&&w&&h?(w+" × "+h+" → "+w*factor+" × "+h*factor+(tooLarge?" · exceeds "+PIXEL_POLICY.upscale.pixels/1000000+" MP/side limit":"")):bgSource.length?(bgSource.length+" images · "+factor+"×"):"Choose source images";
         $("upscale-clear").hidden=true;
         $("ai-input-size").textContent=w&&h?w+" × "+h:"—";$("ai-output-size").textContent=w&&h?w*factor+" × "+h*factor:"—";$("ai-output-mp").textContent=w&&h?((w*h*factor*factor)/1000000).toFixed(1)+" MP"+(tooLarge?" · over limit":""):"";
         $("upscale-clear").disabled=bgBusy;
@@ -3459,6 +3465,9 @@ const $ = (id) => document.getElementById(id);
   const aspectControl = $("generation-aspect");
   const widthControl = $("generation-width");
   const heightControl = $("generation-height");
+  for(const control of [widthControl,heightControl]){
+    control.min=PIXEL_POLICY.generate.minimum;control.max=PIXEL_POLICY.generate.side;control.step=PIXEL_POLICY.generate.stride;
+  }
   const customSize = $("generation-custom-size");
   let customDimensions = null;
   let lastSizePreset = aspectControl.value;
@@ -3515,10 +3524,10 @@ const $ = (id) => document.getElementById(id);
       ? width + "×" + height : "Set dimensions";
     previewAspect(option);
     const custom=option.value==="custom";
-    const maxPixels=1536*1024;
-    const oversized=custom&&width>0&&height>0&&width*height>maxPixels;
-    heightControl.setCustomValidity(oversized?"Width × height must total no more than 1,572,864 pixels. Try 1536 × 1024 or smaller.":"");
-    $("generation-size-hint").textContent=oversized?"Too large. Try 1536 × 1024 or smaller.":"256–1536 px per side, in steps of 16.";
+    const rule=PIXEL_POLICY.generate;
+    const oversized=custom&&width>0&&height>0&&!validPixelSize(width,height,rule);
+    heightControl.setCustomValidity(oversized?pixelLimitMessage(width,height,rule,"Generate output"):"");
+    $("generation-size-hint").textContent=oversized?pixelLimitMessage(width,height,rule,"Generate output"):rule.minimum+"–"+rule.side+" px per side, in steps of "+rule.stride+".";
     $("generation-size-hint").toggleAttribute("data-size-error",oversized);
     heightControl.setAttribute("aria-invalid",String(oversized));
     for (const [value, button] of aspectButtons) {
@@ -3527,11 +3536,7 @@ const $ = (id) => document.getElementById(id);
   }
 
   function supportedImageSize(width, height) {
-    // Keep these limits in sync with Text to Image validation in studio.py.
-    const minSide = 256;
-    const maxSide = 1536;
-    const maxPixels = 1536 * 1024;
-    const stride = 16;
+    const {minimum:minSide,side:maxSide,pixels:maxPixels,stride}=PIXEL_POLICY.generate;
     const maxScale = Math.min(maxSide / Math.max(width, height), Math.sqrt(maxPixels / (width * height)));
     const scale = Math.min(maxScale, Math.max(1, minSide / Math.min(width, height)));
     const snap = side => Math.max(minSide, Math.min(maxSide, Math.round(side * scale / stride) * stride));
@@ -3727,6 +3732,7 @@ const $ = (id) => document.getElementById(id);
       queueNotice("Describe the image you want to generate.");
       return;
     }
+    if(!validPixelSize(request.width,request.height,PIXEL_POLICY.generate)){queueNotice(pixelLimitMessage(request.width,request.height,PIXEL_POLICY.generate,"Generate output"));return;}
     // An empty layer is an independent generation, not a repeat of another batch.
     preparingInputs.add("generate");
     renderStatus();
@@ -5342,6 +5348,9 @@ const $ = (id) => document.getElementById(id);
     if(refresh) { updatePreview(); saveDraft("edit"); }
   }
   function changeOutpaint(values) {
+    const img=$("source-img"),w=hasDocumentCanvas()?compositionSize.width:img.naturalWidth,h=hasDocumentCanvas()?compositionSize.height:img.naturalHeight;
+    const ew=w+Math.max(0,Math.round(values.left||0))+Math.max(0,Math.round(values.right||0)),eh=h+Math.max(0,Math.round(values.top||0))+Math.max(0,Math.round(values.bottom||0));
+    if(w&&h&&!validPixelSize(ew,eh)){$("outpaint-dimensions").textContent=pixelLimitMessage(ew,eh,PIXEL_POLICY.modern,"Expanded canvas");return;}
     if(!outpaintAnchor){
       const r=previewStage.getBoundingClientRect(), v=readOutpaint()||{left:0,top:0,right:0,bottom:0};
       const w=hasDocumentCanvas()?compositionSize.width:$("source-img").naturalWidth;
@@ -5356,7 +5365,7 @@ const $ = (id) => document.getElementById(id);
     const sides=readOutpaint();
     if(!sides||!hasDocumentCanvas()||layerSwitchBlocked()||outpaintDrag)return;
     const size={width:compositionSize.width+sides.left+sides.right,height:compositionSize.height+sides.top+sides.bottom,manual:true};
-    if(!validCompositionSize(size)){queueNotice("This canvas is too large. Reduce the expansion.");return;}
+    if(!validCompositionSize(size)){queueNotice(pixelLimitMessage(size.width,size.height,PIXEL_POLICY.modern,"Expanded canvas"));return;}
     documentCommands.commit("Expand transparent canvas",()=>{freezePlacements();
     for(const layer of compLayers().filter(l=>l.path)){
       layer.placement.x+=sides.left;
@@ -6805,7 +6814,7 @@ const $ = (id) => document.getElementById(id);
     const ctx=editorCanvas.getContext("2d");ctx.scale(editorCanvas.width/d.w,editorCanvas.height/d.h);cropDrawImage(ctx,p);p.previewKey=key;
   }
   function commitDocumentCrop(p){
-    const d=cropDimensions(p),c=p.rect,size={width:Math.round(c.w),height:Math.round(c.h),manual:true};if(!validCompositionSize(size)){queueNotice("Invalid crop size.");return false;}
+    const d=cropDimensions(p),c=p.rect,size={width:Math.round(c.w),height:Math.round(c.h),manual:true};if(!validCompositionSize(size)){queueNotice(pixelLimitMessage(size.width,size.height,PIXEL_POLICY.modern,"Crop"));return false;}
     const ctx=document.createElement("canvas").getContext("2d");ctx.translate(-c.x,-c.y);canvasCropTransform(ctx,p,d);const m=ctx.getTransform(),det=m.a*m.d-m.b*m.c,zoom=Math.hypot(m.a,m.b);documentCommands.commit("Crop canvas",()=>{
     for(const l of compLayers().filter(l=>l.path)){const t=compPlacement(l),center=m.transformPoint(new DOMPoint(t.x+t.w/2,t.y+t.h/2)),angle=t.angle*Math.PI/180,sign=l.flipX?-1:1,xx=sign*Math.cos(angle),yy=sign*Math.sin(angle),a=Math.atan2(m.b*xx+m.d*yy,m.a*xx+m.c*yy)*180/Math.PI,w=t.w*zoom,h=t.h*zoom;const reflection=(det<0)!=(!!l.flipX!==!!l.flipY);l.placement={x:center.x-w/2,y:center.y-h/2,w,h,angle:a};delete l.flipX;l.flipY=reflection;}
       compositionSize=size;
@@ -6838,7 +6847,7 @@ const $ = (id) => document.getElementById(id);
   }
   function commitLayerCrop(p,layer){
     const {x,y,w,h}=p.rect,size={width:Math.round(w),height:Math.round(h),manual:false};
-    if(!validCompositionSize(size)){queueNotice("Invalid crop size.");return false;}
+    if(!validCompositionSize(size)){queueNotice(pixelLimitMessage(size.width,size.height,PIXEL_POLICY.modern,"Crop"));return false;}
     const steps=p.reopened?layer.cropRecipe.steps.slice(0,-1):layer.cropRecipe?.steps||[];
     if(steps.length>=256){queueNotice("This layer has reached its crop limit.");return false;}
     documentCommands.commit("Crop",()=>{
@@ -7496,7 +7505,7 @@ const $ = (id) => document.getElementById(id);
   const compLayers=()=>workspaceLayers.filter(l=>!l.referenceOnly);
   const hasCanvasImageLayers=()=>workspaceLayers.some(l=>!l.referenceOnly&&l.path);
   const compVisible=()=>compLayers().filter(l=>l.path&&l.visible!==false);
-  const validCompositionSize=s=>s&&Number.isInteger(s.width)&&Number.isInteger(s.height)&&s.width>0&&s.height>0&&s.width<=16384&&s.height<=16384&&s.width*s.height<=64000000;
+  const validCompositionSize=s=>!!s&&validPixelSize(s.width,s.height);
   function compositionState(){
     return JSON.parse(JSON.stringify({layers:workspaceLayers,selected:selectedLayerId,counter:layerCounter,canvas:compositionSize}));
   }
@@ -7604,7 +7613,7 @@ const $ = (id) => document.getElementById(id);
     if(bounds)scale=Math.min(scale,1600/Math.max(cw,ch));
     const w=Math.max(1,Math.round(cw*scale)),h=Math.max(1,Math.round(ch*scale));
     if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;
-    const ctx=canvas.getContext("2d");ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);ctx.scale(w/cw,h/ch);ctx.save();
+    const ctx=canvas.getContext("2d");if(!ctx||(strict&&(canvas.width!==w||canvas.height!==h)))throw Error("This browser cannot allocate the canvas.");ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,w,h);ctx.scale(w/cw,h/ch);ctx.save();
     if(expansion&&!bounds)ctx.translate(expansion.left,expansion.top);
     if(crop?.reopened){
       const d=cropDimensions(crop),density=Math.min(1,1600/Math.max(d.w,d.h));
@@ -7694,14 +7703,22 @@ const $ = (id) => document.getElementById(id);
   }
   const capturedCompositionMasks=layers=>layers.filter(l=>!l.maskDisabled&&l.renderMask).map(l=>l.renderMask);
   async function compositionBlob(snapshot=captureCompositionInput()){
-    if(!validCompositionSize(snapshot.canvas))throw Error("Create a canvas first.");
+    if(!snapshot.canvas)throw Error("Create a canvas first.");
+    if(!validCompositionSize(snapshot.canvas))throw Error(pixelLimitMessage(snapshot.canvas.width,snapshot.canvas.height,PIXEL_POLICY.modern,"Composition"));
     const layers=visibleSnapshotLayers(snapshot);
     await Promise.all(capturedCompositionMasks(layers).map(requireLayerMaskSave));
     // Keep the captured alpha in the render even if another version has since been committed.
     const paths=layers.flatMap(l=>[compImage(l.path),l.maskPath&&!l.maskDisabled&&!l.renderMask?compImage(l.maskPath,true):null]).filter(Boolean);
     await Promise.all(paths.map(p=>p.promise));if(paths.some(p=>!p.image))throw Error("A composition image could not be loaded.");
-    const c=document.createElement("canvas");drawComposition(c,1,true,false,snapshot);
-    const blob=await new Promise(r=>c.toBlob(r,"image/png"));if(!blob)throw Error("Could not encode the composition.");return blob;
+    const c=document.createElement("canvas");
+    try{
+      drawComposition(c,1,true,false,snapshot);
+      if(c.width!==snapshot.canvas.width||c.height!==snapshot.canvas.height)throw Error("browser canvas dimensions changed");
+      const blob=await new Promise(r=>c.toBlob(r,"image/png"));
+      if(!blob)throw Error("browser could not encode the canvas");
+      return blob;
+    }catch(e){throw Error("This browser could not export the "+snapshot.canvas.width+" × "+snapshot.canvas.height+" composition at full resolution. Your project is unchanged. Try a smaller copy or another browser.");}
+    finally{c.width=1;c.height=1;}
   }
 
 
@@ -7779,7 +7796,7 @@ const $ = (id) => document.getElementById(id);
     if(editorPending&&!await finishLocalEditor())return;
     const name=await assetDialog("Save composition","Save a flattened PNG to your Library. To keep layers editable, use Save project.",activeProject?.name||"Composition","Save");if(name===null)return;
     compositionBusy=true;syncCompositionView();
-    try{const blob=await compositionBlob(),form=new FormData();form.append("file",blob,name+".png");if(await assetMutation(()=>assetRequest("/upload",{method:"POST",body:form}),"Saved to Assets."))queueNotice("Composition saved to Assets.");}
+    try{const blob=await compositionBlob();if(blob.size>PIXEL_POLICY.uploadBytes)throw Error(uploadLimitMessage+" Export the original PNG instead; your project is unchanged.");const form=new FormData();form.append("file",blob,name+".png");if(await assetMutation(()=>assetRequest("/upload",{method:"POST",body:form}),"Saved to Assets."))queueNotice("Composition saved to Assets.");}
     catch(e){queueNotice(e.message||"Could not save composition.");}finally{compositionBusy=false;syncCompositionView();}
   }
 
@@ -8213,7 +8230,7 @@ const $ = (id) => document.getElementById(id);
     const chosen=Array.from(files||[]);
     if(!chosen.length)return;
     if(chosen.length>32){bgStatus="Choose no more than 32 images per batch.";updatePreview();return;}
-    if(chosen.some(file=>file.size>24*1024*1024)){bgStatus="Each image must be 24 MB or smaller.";updatePreview();return;}
+    if(chosen.some(file=>file.size>PIXEL_POLICY.uploadBytes)){bgStatus=uploadLimitMessage;updatePreview();return;}
     bgSource=chosen;
     if(bgUrl)URL.revokeObjectURL(bgUrl);bgUrl=URL.createObjectURL(chosen[0]);
     $("bg-original").src=bgUrl;

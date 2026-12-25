@@ -36,6 +36,7 @@ from project_api import ProjectAPI, project_errors
 from studio_workspace_store import StudioWorkspaceStore
 from studio_render_journal import RenderJournal
 from studio_render_queue import RenderQueue, without_removed_controls
+from pixel_policy import MODERN, GENERATE, UPSCALE, MAX_UPLOAD_BYTES, checked_image, image_size, upload_limit_message, PixelLimitError
 
 from paths import DATA, RUNTIME, WEB as UPSTREAM, UPLOADS, OUTPUTS, PROJECTS
 from studio_stop import StopControl
@@ -79,6 +80,43 @@ def steps_from(data):
     if not 1 <= steps <= 8:
         raise ValueError("Steps must be between 1 and 8.")
     return steps
+
+def _render_pixel_preflight(data, operation):
+    # Validate dimensions from trusted upload headers, not caller metadata;
+    # immutable uploads are rechecked in operation handlers before decoding.
+    def size(name, label, *, partial_batch=False):
+        if not isinstance(name,str) or not re.fullmatch(r"[a-f0-9]{32}\.png",name):
+            return None  # existing request validation owns missing/invalid identifiers
+        path=input_path(UPLOADS,name)
+        if not path.is_file():return None
+        try:return image_size(path, MODERN, label)
+        except PixelLimitError:raise  # Known excessive dimensions invalidate admission.
+        except (OSError, ValueError):
+            if not partial_batch:raise
+            # An unreadable member retains the existing per-image partial-error contract.
+            # The actual handler will report it while processing valid siblings.
+            return None
+    if operation=="generate":
+        GENERATE.validate(data.get("width",1024),data.get("height",1024),"Generate output")
+        if data.get("inspiration"):size(data["inspiration"],"Reference image")
+    elif operation=="edit":
+        source=size(data.get("source"),"Edit source")
+        for key in ("ref2","ref3","ref4","mask"):
+            if data.get(key):size(data[key],"Mask" if key=="mask" else "Reference image")
+        if source is not None and data.get("outpaint") is not None:
+            outpainting.geometry(source,data["outpaint"])
+    elif operation in ("background","upscale"):
+        sources=data.get("sources",[data.get("source")])
+        if isinstance(sources,list) and 1<=len(sources)<=32:
+            factor=None
+            if operation=="upscale":
+                factor=kandinsky_backend.validate_settings(data.get("settings",{}))["upscale_factor"]
+            for name in sources:
+                dims=size(name,"Upscale source" if factor else "Background source",partial_batch=True)
+                if dims and factor:UPSCALE.validate(dims[0]*factor,dims[1]*factor,"Upscale output")
+
+async def render_pixel_preflight(data, operation):
+    await asyncio.to_thread(_render_pixel_preflight,data,operation)
 
 class Studio:
     def __init__(self, *, project_root=None, network=None, start_worker=True):
@@ -281,7 +319,7 @@ class Studio:
                     image=await asyncio.to_thread(self.open_image,source)
                 else:
                     def read_asset():
-                        with Image.open(asset_path) as im:return im.convert("RGB")
+                        with checked_image(asset_path, MODERN, "Selection image") as im:return im.convert("RGB")
                     image=await asyncio.to_thread(read_asset)
                 if not self.segmenter.gpu_resident:
                     await asyncio.to_thread(self.backend.yield_gpu_for_selection)
@@ -310,14 +348,14 @@ class Studio:
             data = bytearray()
             while chunk := await field.read_chunk():
                 data.extend(chunk)
-                if len(data) > 24 * 1024 * 1024:
-                    raise ValueError("Image upload exceeds 24 MB.")
+                if len(data) > MAX_UPLOAD_BYTES:
+                    raise ValueError(upload_limit_message())
             folder = private_folder(UPLOADS, private_kind) if private_kind else UPLOADS
             folder.mkdir(parents=True, exist_ok=True)
             pending = folder / (uuid.uuid4().hex + ".tmp")
             def save():
                 try:
-                    with Image.open(io.BytesIO(data)) as image:
+                    with checked_image(io.BytesIO(data), MODERN, "Mask upload" if private_kind=="masks" else "Image upload") as image:
                         image = ImageOps.exif_transpose(image)
                         if private_kind == "masks":
                             image = image.convert("L")
@@ -337,7 +375,7 @@ class Studio:
     def open_image(name, mode="RGB"):
         if not isinstance(name, str) or not re.fullmatch(r"[a-f0-9]{32}\.png", name):
             raise ValueError("Upload the image first.")
-        with Image.open(input_path(UPLOADS, name)) as image:
+        with checked_image(input_path(UPLOADS, name), MODERN, "Image input") as image:
             return image.convert(mode)
 
     def inputs(self, data, *, rgba=False):
@@ -405,6 +443,8 @@ class Studio:
                             alpha = image.getchannel("A")
                             transparent = alpha.getextrema()[0] < 255
                             if is_upscale:
+                                factor=settings["upscale_factor"]
+                                UPSCALE.validate(image.width*factor,image.height*factor,"Upscale output")
                                 await asyncio.to_thread(self.backend.start)
                             model_input=await asyncio.to_thread(mask_feather.model_rgb,image)
                             result = await asyncio.to_thread(kandinsky_backend.upscale if is_upscale else self.backend.remove_background, model_input, settings, cancel)
@@ -457,7 +497,7 @@ class Studio:
                 target=result_target(OUTPUTS, filename)
                 def refine():
                     original=self.open_image(source,"RGBA")
-                    with Image.open(base) as image:
+                    with checked_image(base, MODERN, "Background matte") as image:
                         alpha=image.convert("RGBA").getchannel("A")
                     if alpha.size!=original.size:raise ValueError("Matte dimensions differ.")
                     original.putalpha(ImageChops.darker(refine_background_alpha(alpha,settings),original.getchannel("A")))
@@ -500,7 +540,7 @@ class Studio:
                 settings={"source":source,"effect":effect,"strength":strength,"color":color,"replacement":replacement,"transparent":False}
                 def compose():
                     original=self.open_image(source,"RGBA")
-                    with Image.open(matte_path) as cut:
+                    with checked_image(matte_path, MODERN, "Background matte") as cut:
                         matte=cut.convert("RGBA").getchannel("A")
                     if matte.size!=original.size:raise ValueError("Selection dimensions differ.")
                     foreground=original.copy()
@@ -553,7 +593,7 @@ class Studio:
                     alpha = self.open_image(data.get("mask"), "L")
                     if original.size != alpha.size:
                         raise ValueError("Mask must match the original image dimensions.")
-                    with Image.open(path) as old:
+                    with checked_image(path, MODERN, "Background correction") as old:
                         if old.size != original.size:
                             raise ValueError("Source dimensions differ from the result.")
                     result = original.convert("RGBA")
@@ -602,7 +642,7 @@ class Studio:
         path = result["path"]
         event("inference_finished", vgl_ms=round(result["vgl_seconds"] * 1000),
               render_ms=round(result["seconds"] * 1000))
-        with Image.open(path) as image:
+        with checked_image(path, MODERN, "Render result") as image:
             transparent=mask_feather.has_transparency(image)
             width,height=image.size
         return {"seed": seed,"transparent":transparent,"width":width,"height":height,
@@ -733,13 +773,15 @@ class Studio:
             raise web.HTTPNotFound()
 
         def make_thumb():
-            with Image.open(path) as image:
+            with checked_image(path, MODERN, "History thumbnail") as image:
                 side = min(448, *image.size)
                 thumbnail = ImageOps.fit(image, (side, side), Image.Resampling.LANCZOS)
                 buffer = io.BytesIO()
                 thumbnail.save(buffer, "WEBP", quality=90)
                 return buffer.getvalue()
-        return web.Response(body=await asyncio.to_thread(make_thumb), content_type="image/webp",
+        try:thumbnail=await asyncio.to_thread(make_thumb)
+        except PixelLimitError as error:return web.json_response({"error":str(error)},status=400)
+        return web.Response(body=thumbnail, content_type="image/webp",
                             headers={"Cache-Control": "private, max-age=86400"})
 
     async def promote_history_source(self, request):
@@ -796,7 +838,8 @@ class Studio:
         if operation is None:
             operation = request.match_info["mode"]
             handler = self.edit if operation == "edit" else self.generate
-        return await self.render_queue.submit(request, operation=operation, handler=handler)
+        return await self.render_queue.submit(request, operation=operation, handler=handler,
+                                              preflight=render_pixel_preflight)
 
     async def queue_status(self, request):
         return await self.render_queue.queue_status(request)
@@ -967,9 +1010,7 @@ class Studio:
         try:
             data = without_removed_controls(data)
             width, height, steps = (data.get("width", 1024), data.get("height", 1024), data.get("steps", 4))
-            if (any(type(n) is not int or n < 256 or n > 1536 or n % 16 for n in (width, height))
-                    or width * height > 1536 * 1024):
-                raise ValueError("Width and height must be multiples of 16 from 256 to 1536, up to 1.5 megapixels.")
+            GENERATE.validate(width,height,"Generate output")
             if type(steps) is not int or not 1 <= steps <= 8:
                 raise ValueError("Generation steps must be between 1 and 8.")
             seed = seed_from(data)

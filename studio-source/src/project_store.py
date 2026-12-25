@@ -12,6 +12,7 @@ import re
 import sqlite3
 import uuid
 from PIL import Image, ImageOps
+from pixel_policy import LEGACY, PixelLimitError, checked_image
 
 from project_domain import (MAX_PIXELS, MAX_UPLOAD, MAX_LAYERS, ProjectError, now,
                             identifier, require_id, name, integer, number, color,
@@ -245,13 +246,13 @@ class ProjectStore:
         if not isinstance(data,bytes) or not 0<len(data)<=(160*1024*1024 if internal else MAX_UPLOAD):
             raise ProjectError("Image upload must be 1 byte to 24 MB.")
         try:
-            with Image.open(io.BytesIO(data)) as im:
-                if im.width*im.height>MAX_PIXELS or max(im.size)>16384:
-                    raise ProjectError("Asset exceeds image dimensions limit.")
+            with checked_image(io.BytesIO(data), LEGACY, "Legacy asset") as im:
                 if getattr(im,"n_frames",1)!=1:
                     raise ProjectError("Animated images are not supported.")
                 rgba=ImageOps.exif_transpose(im).convert("RGBA")
                 w,h=rgba.size; buf=io.BytesIO();rgba.save(buf,"PNG")
+        except PixelLimitError as exc:
+            raise ProjectError(str(exc)) from exc
         except (OSError,ValueError,Image.DecompressionBombError) as exc:
             raise ProjectError("Unsupported or corrupt image.") from exc
         content=buf.getvalue();aid=hashlib.sha256(content).hexdigest()

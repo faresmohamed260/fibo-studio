@@ -12,6 +12,8 @@ SOURCE=ROOT/"studio-source"
 sys.path.insert(0,str(SOURCE/"tools"))
 from first_run_release_setup import release_components
 from first_run_source_policy import public_components
+sys.path.insert(0,str(SOURCE/"src"))
+from pixel_policy import browser_policy
 
 def canonical(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")
@@ -27,6 +29,15 @@ def main():
         raise ValueError("Pin the reviewed worker-failure source revision.")
     if args.source_archive_sha256 and not re.fullmatch("[a-f0-9]{64}",args.source_archive_sha256):
         raise ValueError("Invalid baseline app archive hash.")
+    # The browser embeds a policy generated from the authoritative Python owner;
+    # refuse release pinning if the shipped bundle and policy have drifted.
+    web=SOURCE/"web"
+    web_release=json.loads((web/"release.json").read_text(encoding="utf-8"))
+    module=web/web_release["module"]
+    text=module.read_text(encoding="utf-8")
+    rows=re.findall(r"(?m)^const PIXEL_POLICY=(\{[^;\n]+\});$",text)
+    if len(rows)!=1 or json.loads(rows[0])!=browser_policy():
+        raise ValueError("Browser pixel policy differs from the backend policy.")
     files={}
     for item in sorted(SOURCE.rglob("*")):
         if item.is_symlink():raise ValueError("Source contains a redirected file")

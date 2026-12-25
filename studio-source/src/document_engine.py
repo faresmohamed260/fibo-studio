@@ -2,7 +2,8 @@
 import copy
 import math
 from PIL import Image, ImageChops, ImageEnhance, ImageOps, ImageColor
-from project_domain import ProjectError, identifier, require_id, number, MAX_PIXELS, validate_document
+from project_domain import ProjectError, identifier, require_id, number, validate_document
+from pixel_policy import LEGACY, checked_image
 
 EDITABLE={"name","x","y","width","height","rotation","opacity","visible","locked","mask_asset_id","asset_id","blend_mode","crop","flip_x","flip_y","brightness","contrast","saturation","group_id"}
 
@@ -79,7 +80,7 @@ def apply_actions(document, actions, assets):
 
 def _load(path):
     try:
-        with Image.open(path) as im: return im.convert("RGBA")
+        with checked_image(path, LEGACY, "Legacy composition asset") as im: return im.convert("RGBA")
     except (OSError,ValueError,KeyError) as exc:raise ProjectError("Referenced image cannot be read.",500) from exc
 
 def _blend(base,source,mode):
@@ -92,7 +93,8 @@ def _blend(base,source,mode):
 
 def composite(doc,paths,selected=None,transparent=False):
     c=doc["canvas"];w,h=c["width"],c["height"]
-    if w*h>MAX_PIXELS:raise ProjectError("Canvas exceeds pixel limit.")
+    try:LEGACY.validate(w,h,"Legacy composition")
+    except ValueError as exc:raise ProjectError(str(exc)) from exc
     output=Image.new("RGBA",(w,h),(0,0,0,0) if transparent else ImageColor.getcolor(c["background"],"RGBA"))
     for l in doc["layers"]:
         if (selected is not None and l["id"] not in selected) or not l["visible"] or l["opacity"]==0:continue

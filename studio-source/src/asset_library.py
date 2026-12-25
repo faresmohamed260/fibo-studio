@@ -20,8 +20,8 @@ from aiohttp import web
 from PIL import Image, ImageOps
 from media_deletion import DeletionJournal
 
-MAX_UPLOAD = 24 * 1024 * 1024
-MAX_PIXELS = 32_000_000
+from pixel_policy import MODERN, MAX_UPLOAD_BYTES, checked_image, upload_limit_message
+MAX_UPLOAD = MAX_UPLOAD_BYTES
 ID = re.compile(r"[0-9a-f]{32}")
 UPLOAD = re.compile(r"[0-9a-f]{32}\.png")
 
@@ -85,9 +85,7 @@ class AssetStore:
         with self.lock:
             pending.mkdir()
             try:
-                with Image.open(source) as original:
-                    if original.width * original.height > MAX_PIXELS:
-                        raise ValueError("Image exceeds 32 megapixels.")
+                with checked_image(source, MODERN, "Library image") as original:
                     if original_png and original.format == "PNG":
                         original.load()
                         os.link(source, pending / "image.png")
@@ -241,7 +239,7 @@ class ExistingMedia:
                 return target
             pending = self.cache / (key + ".tmp")
             try:
-                with Image.open(path) as image:
+                with checked_image(path, MODERN, "Library thumbnail") as image:
                     image.thumbnail((384,384), Image.Resampling.LANCZOS)
                     image.convert("RGBA").save(pending, "PNG")
                 os.replace(pending, target)
@@ -829,7 +827,7 @@ class AssetAPI:
             while chunk := await field.read_chunk():
                 data.extend(chunk)
                 if len(data) > MAX_UPLOAD:
-                    raise ValueError("Image upload exceeds 24 MB.")
+                    raise ValueError(upload_limit_message())
             return await self.call(self.store.create, io.BytesIO(data), name, status=201)
         except (ValueError, OSError) as e:
             return web.json_response({"error": str(e)}, status=400)

@@ -6,6 +6,7 @@ from PIL import Image
 from comfy_backend import public_execution_failure, BASE, ComfyError, RenderCancelled, node
 from paths import AI_PYTHON, COMFY, MANAGED_INSTALL, OUTPUTS, WORKSPACE
 from staged_inputs import StagedInputs
+from pixel_policy import UPSCALE
 MODEL=WORKSPACE/"models"/"diffusers"/"Kandinsky-ImageSR-2.0-GGUF"
 FILES={"Kandinsky-ImageSR-2.0-x1-Q8_0.gguf":4243504000,"vae/diffusion_pytorch_model.safetensors":167666902}
 def ready():
@@ -31,7 +32,7 @@ def upscale(image,settings,cancel=None):
     if cancel is not None and cancel.is_set(): raise RenderCancelled()
     if not ready(): raise ComfyError("Kandinsky Q8 installation incomplete.")
     factor=settings["upscale_factor"]
-    if image.width*image.height*factor**2>32000000: raise ValueError("Output exceeds 32 megapixels.")
+    UPSCALE.validate(image.width*factor,image.height*factor,"Upscale output")
     job=uuid.uuid4().hex
     prefix="upscale-"+job
     staged=StagedInputs(COMFY/"input",job)

@@ -6,6 +6,7 @@ from project_store import (ProjectError, name, now, identifier, require_id,
                            LEGACY_FORMAT, WORKSPACE_FORMAT, decode_project_object)
 
 from workspace_media import input_path
+from pixel_policy import MODERN
 
 
 class StudioWorkspaceStore:
@@ -57,8 +58,10 @@ class StudioWorkspaceStore:
         if type(w["counter"]) is not int or w["counter"]<0:raise ProjectError("Invalid layer counter.")
         canvas=w.get("canvas")
         if canvas is not None:
-            if not isinstance(canvas,dict) or set(canvas)-{"width","height","manual"} or any(type(canvas.get(k)) is not int or not 0<canvas[k]<=16384 for k in ("width","height")) or canvas["width"]*canvas["height"]>64000000 or type(canvas.get("manual",False)) is not bool:
+            if not isinstance(canvas,dict) or set(canvas)-{"width","height","manual"} or type(canvas.get("manual",False)) is not bool:
                 raise ProjectError("Invalid composition size.")
+            try:MODERN.validate(canvas.get("width"),canvas.get("height"),"Workspace canvas")
+            except ValueError as exc:raise ProjectError(str(exc)) from exc
         history=w.get("history")
         if history is not None:
             if not allow_history or not isinstance(history,dict) or set(history)!={"undo","redo"}:

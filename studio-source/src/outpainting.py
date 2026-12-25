@@ -4,6 +4,7 @@ import uuid
 import time
 from PIL import Image, ImageChops
 from mask_feather import model_rgb,has_transparency
+from pixel_policy import MODERN, OUTPAINT_TILE
 import numpy as np
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
@@ -11,8 +12,8 @@ SIDES = ("left", "top", "right", "bottom")
 TILE = 512
 CONTEXT = 320
 OVERLAP = 96
-MAX_SIDE = 1536
-MAX_PIXELS = 1024 * 1024
+MAX_SIDE = OUTPAINT_TILE.side
+MAX_PIXELS = OUTPAINT_TILE.pixels
 FEATHER = 72
 DEFAULT_USER_OVERLAP = 192
 MAX_USER_OVERLAP = 512
@@ -25,10 +26,11 @@ def geometry(size, sides):
         raise ValueError("Expansion must use non-negative whole pixels, with at least one side greater than zero.")
     l,t,r,b = (sides[k] for k in SIDES)
     w,h = size
-    return (w+l+r,h+t+b),(l,t,l+w,t+h)
+    expanded=MODERN.validate(w+l+r,h+t+b,"Expanded workspace canvas")
+    return expanded,(l,t,l+w,t+h)
 
 def model_size(width, height):
-    return tuple((max(256,n)+15)//16*16 for n in (width,height))
+    return tuple((max(OUTPAINT_TILE.minimum,n)+OUTPAINT_TILE.stride-1)//OUTPAINT_TILE.stride*OUTPAINT_TILE.stride for n in (width,height))
 
 def normalize_overlap(value, source_size):
     """Explicit user context stays local, with the previous adaptive default for old clients."""

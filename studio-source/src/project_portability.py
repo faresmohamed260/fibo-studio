@@ -3,6 +3,7 @@ import hashlib,io,json,os,uuid,zipfile
 from PIL import Image,ImageColor
 from project_store import ProjectError,validate_document,require_id,name,now,MAX_PIXELS,LEGACY_FORMAT
 from document_engine import composite
+from pixel_policy import LEGACY, PixelLimitError, checked_image
 LIMIT=128*1024*1024
 MAX_RAW=256*1024*1024
 MAX_ASSETS=512
@@ -44,12 +45,13 @@ def unpack(store,data):
                 if key not in names:raise ProjectError("Missing asset.")
                 b=z.read(key)
                 if type(a["bytes"]) is not int or len(b)!=a["bytes"] or hashlib.sha256(b).hexdigest()!=aid:raise ProjectError("Asset checksum mismatch.")
-                with Image.open(io.BytesIO(b)) as im:
-                    if type(a["width"]) is not int or type(a["height"]) is not int or im.format!="PNG" or im.mode!="RGBA" or im.size!=(a["width"],a["height"]) or im.width*im.height>MAX_PIXELS or max(im.size)>16384 or getattr(im,"n_frames",1)!=1:raise ProjectError("Invalid asset image.")
+                with checked_image(io.BytesIO(b), LEGACY, "Legacy package asset") as im:
+                    if type(a["width"]) is not int or type(a["height"]) is not int or im.format!="PNG" or im.mode!="RGBA" or im.size!=(a["width"],a["height"]) or getattr(im,"n_frames",1)!=1:raise ProjectError("Invalid asset image.")
                     im.load()
                 blobs[aid]=b;meta[aid]=a
             if set(names)!={"manifest.json",*("assets/"+a+".png" for a in blobs)}:raise ProjectError("Unexpected archive entries.")
             doc=validate_document(m["document"],set(blobs))
+    except PixelLimitError as e:raise ProjectError(str(e)) from e
     except (zipfile.BadZipFile,ValueError,TypeError,KeyError,RuntimeError,OSError,Image.DecompressionBombError) as e:raise ProjectError("Invalid project package.") from e
     with store.connection(True) as c:
         pid=store._insert(c,doc);t=now()

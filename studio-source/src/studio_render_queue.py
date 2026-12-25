@@ -106,7 +106,7 @@ class RenderQueue:
             if finished < expiry or index < len(completed) - 32:
                 del self.render_records[job_id]
 
-    async def submit(self, request, *, operation, handler):
+    async def submit(self, request, *, operation, handler, preflight=None):
         if self.stopping:
             return web.json_response({"error": "Studio is shutting down."}, status=503)
         try:
@@ -130,6 +130,16 @@ class RenderQueue:
         self.prune_render_records()
         if job_id in self.render_records:
             return web.json_response({"error": "This render ID has already been submitted."}, status=409)
+        if preflight is not None:
+            try:
+                await preflight(data, operation)
+            except (ValueError, OSError) as error:
+                return web.json_response({"error": str(error)}, status=400)
+            # Header I/O yielded control: recheck ownership and lifecycle before admitting.
+            if self.stopping:
+                return web.json_response({"error": "Studio is shutting down."}, status=503)
+            if job_id in self.render_records:
+                return web.json_response({"error": "This render ID has already been submitted."}, status=409)
         if sum(record["finished"] is None for record in self.render_records.values()) >= 32:
             return web.json_response({"error": "The render queue is full."}, status=429)
         layer_token=data.get("layer_token")
