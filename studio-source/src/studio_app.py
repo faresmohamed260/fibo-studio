@@ -30,11 +30,12 @@ import segmentation
 import mask_feather
 import kandinsky_backend
 from asset_library import AssetStore, AssetAPI
-from workspace_media import input_path, private_folder, publish, result_path, result_target, workspace_source
+from workspace_media import input_path, private_folder, publish, publish_alias, result_path, result_target, workspace_source, publish_output, advance_output, retain_history, request_media_names, prepare_workspace_media,publish_public_upload
 from project_store import ProjectStore
 from project_api import ProjectAPI, project_errors
 from studio_workspace_store import StudioWorkspaceStore
 from studio_render_journal import RenderJournal
+from media_catalog import media_file_response,pin_path
 from studio_render_queue import RenderQueue, without_removed_controls
 from pixel_policy import MODERN, GENERATE, UPSCALE, MAX_UPLOAD_BYTES, checked_image, image_size, upload_limit_message, PixelLimitError
 
@@ -204,6 +205,8 @@ class Studio:
         self._project_guard.__enter__()
 
     async def recover_render_queue(self, app):
+        from media_catalog import MediaCatalog
+        await asyncio.to_thread(MediaCatalog(self.project_store).recover)
         self.render_queue.recover()
 
     def begin_stop(self):
@@ -361,10 +364,9 @@ class Studio:
                             image = image.convert("L")
                         image.save(pending, "PNG")
                     if private_kind:
-                        return publish(pending, folder, move=True).name
+                        return publish_alias(pending, folder, move=True)[0]
                     # Share bytes with workspace references without sharing deletion lifetimes.
-                    blob = publish(pending, private_folder(UPLOADS, "inputs"), move=True)
-                    return publish(blob, folder).name
+                    return publish_public_upload(pending,UPLOADS)
                 finally:
                     pending.unlink(missing_ok=True)
             return web.json_response([await asyncio.to_thread(save)])
@@ -461,8 +463,7 @@ class Studio:
                             result["path"].unlink(missing_ok=True)
                             break
                         filename = result["path"].name
-                        if source==data.get("layer_source"):
-                            await asyncio.to_thread(result["path"].replace, result_target(OUTPUTS, filename))
+                        await asyncio.to_thread(publish_output,result["path"],OUTPUTS,filename,private=(source==data.get("layer_source")),run_id=run_id)
                         run["images"].append({"filename": filename, "seed": None, "settings": {"source": source, **settings, "transparent": transparent}})
                         async with self.history_lock:
                             await asyncio.to_thread(self.save_history, run)
@@ -509,6 +510,7 @@ class Studio:
                     return original.size
                 started=time.perf_counter()
                 await asyncio.to_thread(refine)
+                await asyncio.to_thread(publish_output,target,OUTPUTS,filename,private=True,run_id=rid)
                 record={"id":rid,"mode":"background","settings":{"sources":[source],**settings},"images":[{"filename":filename,"seed":None,"settings":{"source":source,**settings,"transparent":True}}]}
                 await asyncio.to_thread(self.save_history,record)
                 return web.json_response({"image_data":f"/local/history/{rid}/image/0","filename":filename,"history_id":rid,"source_index":0,"transparent":True,"seconds":time.perf_counter()-started})
@@ -558,6 +560,7 @@ class Studio:
                     finally:
                         tmp.unlink(missing_ok=True)
                 await asyncio.to_thread(compose)
+                await asyncio.to_thread(publish_output,target,OUTPUTS,filename,private=True,run_id=rid)
                 record={"id":rid,"mode":"background","settings":settings,"images":[{"filename":filename,"seed":None,"settings":settings}]}
                 await asyncio.to_thread(self.save_history,record)
                 return web.json_response({"image_data":f"/local/history/{rid}/image/0","filename":filename,"history_id":rid,"transparent":False})
@@ -587,7 +590,7 @@ class Studio:
                 immutable=data.get("immutable") is True
                 new_id=uuid.uuid4().hex if immutable else run_id
                 new_filename="background-"+new_id+"_00001_.png" if immutable else entry["filename"]
-                target=result_target(OUTPUTS, new_filename) if immutable else path
+                target=result_target(OUTPUTS,new_filename if immutable else "correction-stage-"+uuid.uuid4().hex+".png")
                 def apply():
                     original = self.open_image(source,"RGBA")
                     alpha = self.open_image(data.get("mask"), "L")
@@ -606,10 +609,12 @@ class Studio:
                         temporary.unlink(missing_ok=True)
                 await asyncio.to_thread(apply)
                 if immutable:
+                    await asyncio.to_thread(publish_output,target,OUTPUTS,new_filename,private=True,run_id=new_id)
                     settings={**(entry.get("settings") or run["settings"]),"source":source,"transparent":True}
                     record={"id":new_id,"mode":"background","settings":settings,"images":[{"filename":new_filename,"seed":None,"settings":settings,"corrected":True}]}
                     await asyncio.to_thread(self.save_history,record)
                     return web.json_response({"image_data":f"/local/history/{new_id}/image/0","filename":new_filename,"history_id":new_id,"transparent":True})
+                await asyncio.to_thread(advance_output,target,OUTPUTS,entry["filename"],run_id)
                 entry["revision"] = uuid.uuid4().hex
                 entry["corrected"] = True
                 await asyncio.to_thread(self.save_history, run)
@@ -655,6 +660,7 @@ class Studio:
     @staticmethod
     def save_history(run, previous_stat=None):
         HISTORY.mkdir(parents=True, exist_ok=True)
+        if (Path(UPLOADS).parent/"projects"/"projects.sqlite3").is_file():retain_history(run,UPLOADS,OUTPUTS)
         destination = HISTORY / (run["id"] + ".json")
         pending = destination.with_suffix(".tmp")
         try:
@@ -726,7 +732,7 @@ class Studio:
             try:
                 if self.asset_api.render_busy():
                     return web.json_response({"error":"Finish or cancel active renders before deleting media."},status=409)
-                await self.asset_api.deletion_thread(self.asset_api.delete_existing,"output",filename)
+                await self.asset_api.deletion_thread(self.remove_history_output,run,image,path)
             except ValueError as error:
                 return web.json_response({"error":str(error)},status=409)
             except OSError as error:
@@ -734,19 +740,17 @@ class Studio:
                 return web.json_response({"error": "Could not delete the image from disk."}, status=500)
         return web.Response(status=204)
 
-    def remove_history_output(self, run, image, path):
-        if image.get("removed"):
-            path.unlink(missing_ok=True)
-            return
-        stat = (HISTORY / (run["id"] + ".json")).stat()
-        image["removed"] = True
-        self.save_history(run, stat)
-        try:
-            path.unlink(missing_ok=True)
-        except OSError:
-            image.pop("removed", None)
-            self.save_history(run, stat)
-            raise
+    def remove_history_output(self,run,image,path):
+        if image.get("removed"):return
+        from workspace_media import catalog_for
+        cat=catalog_for(UPLOADS)
+        stat=(HISTORY/(run["id"]+".json")).stat()
+        image["removed"]=True
+        self.save_history(run,stat)
+        cat.release_owner("history",run["id"],"output:"+image["filename"])
+        if not any(not i.get("removed") for i in run["images"]):
+            cat.release_owner("history",run["id"])
+        cat.collect()
 
     @staticmethod
     def history_output_path(filename):
@@ -768,7 +772,7 @@ class Studio:
         path = self.saved_image_path(run["images"][index]["filename"])
         asset = request.match_info["asset"]
         if asset == "image":
-            return web.FileResponse(path)
+            return media_file_response(path)
         if asset != "thumb":
             raise web.HTTPNotFound()
 
@@ -808,7 +812,7 @@ class Studio:
         path = input_path(UPLOADS, name)
         if not path.is_file():
             raise web.HTTPNotFound()
-        return web.FileResponse(path)
+        return media_file_response(path)
 
     async def history_zip(self, request):
         run = self.history_run(request)
@@ -819,7 +823,7 @@ class Studio:
                     if image.get("removed"):
                         continue
                     path = self.saved_image_path(image["filename"])
-                    bundle.write(path, path.name)
+                    with pin_path(path):bundle.write(path,image["filename"])
             return buffer.getvalue()
         try:
             body = await asyncio.to_thread(archive)
@@ -832,14 +836,17 @@ class Studio:
         path = input_path(UPLOADS, request.match_info["name"])
         if not path.is_file():
             raise web.HTTPNotFound()
-        return web.FileResponse(path, headers={"Cache-Control": "private, no-store"})
+        return media_file_response(path, headers={"Cache-Control": "private, no-store"})
 
     async def submit_render(self, request, *, operation=None, handler=None):
         if operation is None:
             operation = request.match_info["mode"]
             handler = self.edit if operation == "edit" else self.generate
-        return await self.render_queue.submit(request, operation=operation, handler=handler,
-                                              preflight=render_pixel_preflight)
+        async def preflight(data,operation):
+            await render_pixel_preflight(data,operation)
+            names=[n for n in request_media_names(data) if input_path(UPLOADS,n).is_file()]
+            if names:await asyncio.to_thread(prepare_workspace_media,self.project_store,UPLOADS,names)
+        return await self.render_queue.submit(request,operation=operation,handler=handler,preflight=preflight)
 
     async def queue_status(self, request):
         return await self.render_queue.queue_status(request)
@@ -909,10 +916,7 @@ class Studio:
                         prompt = result["prompt"]
                     image = await asyncio.to_thread(self.image_result, result, image_seed)
                     images.append(image)
-                    if data.get("layer_token"):
-                        destination = result_target(OUTPUTS, image["filename"])
-                        await asyncio.to_thread(result["path"].replace, destination)
-                        result["path"] = destination
+                    result["path"] = await asyncio.to_thread(publish_output,result["path"],OUTPUTS,image["filename"],private=bool(data.get("layer_token")),run_id=history_id)
                     entry = {"filename": image["filename"], "seed": image_seed,
                              "vgl_writer": image["vgl_writer"], "vgl_model": image["vgl_model"],"transparent":image["transparent"],"width":image["width"],"height":image["height"]}
                     if append_to:
@@ -1137,4 +1141,3 @@ if __name__ == "__main__":
         raise SystemExit(1) from None
     finally:
         event("studio_stopped")
-

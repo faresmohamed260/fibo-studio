@@ -36,7 +36,8 @@ def name_from(value):
 def now():
     return datetime.now(timezone.utc).isoformat()
 
-from workspace_media import input_path, result_path, workspace_source, publish, private_folder
+from workspace_media import input_path, result_path, workspace_source, publish, private_folder, catalog_for
+from media_catalog import reserve_reference,media_file_response,pin_path
 
 
 def working_marker(uploads, filename):
@@ -79,35 +80,30 @@ class AssetStore:
             return self._metadata(self.directory(aid))
 
     def create(self, source, name, *, original_png=False):
-        name = name_from(name)
-        aid = uuid.uuid4().hex
-        pending = self.root / (".pending-" + aid)
+        name=name_from(name);aid=uuid.uuid4().hex
+        pending=self.root/(".pending-"+aid);cat=None
         with self.lock:
             pending.mkdir()
             try:
-                with checked_image(source, MODERN, "Library image") as original:
-                    if original_png and original.format == "PNG":
-                        original.load()
-                        os.link(source, pending / "image.png")
-                        image = original.convert("RGBA")
+                with checked_image(source,MODERN,"Library image") as original:
+                    if original_png and original.format=="PNG" and isinstance(source,(str,Path)):
+                        original.load();path=Path(source);image=original.convert("RGBA")
                     else:
-                        image = ImageOps.exif_transpose(original).convert("RGBA")
-                        path = pending / "image.png"
-                        image.save(path, "PNG")
-                        stable = publish(path, private_folder(self.uploads, "inputs"), move=True)
-                        os.link(stable, path)
-                    width, height = image.size
-                    image.thumbnail((384,384), Image.Resampling.LANCZOS)
-                    image.save(pending / "thumb.png", "PNG")
-                ts = now()
-                record = dict(id=aid, name=name, width=width, height=height,
-                              bytes=(pending / "image.png").stat().st_size, created=ts, updated=ts)
-                (pending / "asset.json").write_text(json.dumps(record, ensure_ascii=False), encoding="utf-8")
-                pending.rename(self.root / aid)
-                return record
+                        image=ImageOps.exif_transpose(original).convert("RGBA")
+                        path=pending/"image.png";image.save(path,"PNG")
+                    width,height=image.size;size=path.stat().st_size
+                    image.thumbnail((384,384),Image.Resampling.LANCZOS);image.save(pending/"thumb.png","PNG")
+                cat=catalog_for(self.uploads)
+                cat.admit(path,"saved",aid,owner_kind="library",owner_id="saved:"+aid,slot="image")
+                (pending/"image.png").unlink(missing_ok=True)
+                ts=now();record=dict(id=aid,name=name,width=width,height=height,bytes=size,created=ts,updated=ts)
+                (pending/"asset.json").write_text(json.dumps(record,ensure_ascii=False),encoding="utf-8")
+                pending.rename(self.root/aid);return record
+            except BaseException:
+                if cat is not None:cat.release_owner("library","saved:"+aid)
+                raise
             finally:
-                if pending.exists():
-                    shutil.rmtree(pending)
+                if pending.exists():shutil.rmtree(pending)
 
     def rename(self, aid, name):
         name = name_from(name)
@@ -129,18 +125,26 @@ class AssetStore:
             removed = self.root / (".deleted-" + aid)
             path.rename(removed)
             shutil.rmtree(removed)
+            cat=catalog_for(self.uploads);cat.release_owner("library","saved:"+aid);cat.collect()
 
     def import_source(self, aid):
-        """Independent layer input; removing the library entry cannot break layers."""
         with self.lock:
-            path = self.directory(aid) / "image.png"
-            name = copy_layer_input(path, self.uploads)
-            return {"source": name, **self._metadata(path.parent)}
+            path,record=self.image(aid)
+            name=copy_layer_input(path,self.uploads)
+            return {"source":name,**record}
 
     def image(self, aid, thumb=False):
         with self.lock:
-            path = self.directory(aid)
-            return path / ("thumb.png" if thumb else "image.png"), self._metadata(path)
+            path=self.directory(aid);record=self._metadata(path)
+            if thumb:return path/"thumb.png",record
+            cat=catalog_for(self.uploads)
+            try:resolved=cat.resolve_owner("library","saved:"+aid,"image")
+            except FileNotFoundError:
+                old=path/"image.png"
+                if not old.is_file():raise
+                cat.admit(old,"saved",aid,owner_kind="library",owner_id="saved:"+aid,slot="image")
+                resolved=cat.resolve_owner("library","saved:"+aid,"image")
+            return resolved,record
 
 class ExistingMedia:
     def __init__(self, uploads, outputs, cache):
@@ -169,13 +173,18 @@ class ExistingMedia:
             finally:
                 tmp.unlink(missing_ok=True)
 
-    def delete_file(self, kind, filename):
-        # Caller serializes reference validation and this unlink with project saves.
+    def delete_file(self,kind,filename):
+        cat=catalog_for(self.roots["upload"]);owner=kind+":"+filename
         with self.lock:
-            path = self.path(kind, filename)
-            stat = path.stat()
-            path.unlink()
-            return {"removed": True, "retained_file": False, "bytes": stat.st_size}
+            path=self.path(kind,filename);size=path.stat().st_size;digest=path.stem
+            # Remove only logical Library membership; originals from the
+            # previous layout remain protected by their migration owner.
+            with cat.connection() as c:
+                legacy=c.execute("SELECT 1 FROM media_references WHERE owner_kind='migration' AND owner_id=?",(owner,)).fetchone()
+            old=self.roots[kind]/filename
+            if not legacy and old.is_file() and old.resolve()!=path.resolve():old.unlink()
+            cat.release_owner("library",owner);cat.collect()
+            return {"removed":True,"retained_file":path.exists(),"bytes":0 if path.exists() else size}
 
     def cleanup_deleted(self, kind, filename, size, mtime_ns):
         # Called from a durable intent, also safe after process interruption.
@@ -186,17 +195,21 @@ class ExistingMedia:
             self.forget_hidden(kind + ":" + filename)
 
 
-    def path(self, kind, filename):
-        if kind not in self.roots or not isinstance(filename, str):
+    def path(self,kind,filename):
+        if kind not in self.roots or not isinstance(filename,str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,240}\.png",filename):
             raise FileNotFoundError("Image not found.")
-        if not re.fullmatch(r"[A-Za-z0-9_-]{1,240}\.png", filename):
-            raise FileNotFoundError("Image not found.")
-        root = self.roots[kind].resolve()
-        path = result_path(root, filename) if kind == "output" else root / filename
-        allowed_parent = private_folder(root, "results") if kind == "output" and path.parent != root else root
-        if path.is_symlink() or not path.is_file() or path.resolve().parent != allowed_parent.resolve():
-            raise FileNotFoundError("Image not found.")
-        return path
+        cat=catalog_for(self.roots["upload"]);owner=kind+":"+filename
+        if owner in self.hidden() or working_marker(self.roots[kind],filename).is_file():raise FileNotFoundError("Image is not a public Library entry.")
+        try:return cat.resolve_owner("library",owner,"image")
+        except FileNotFoundError:
+            with cat.connection() as c:
+                if c.execute("SELECT 1 FROM media_aliases WHERE namespace=? AND alias=?",(kind,filename)).fetchone():
+                    raise FileNotFoundError("Image has been removed from the library.")
+            root=self.roots[kind].resolve();path=root/filename
+            if path.is_symlink() or path.is_junction() or not path.is_file() or path.resolve().parent!=root:
+                raise FileNotFoundError("Image not found.")
+            cat.admit(path,kind,filename,owner_kind="library",owner_id=owner,slot="image")
+            return cat.resolve_owner("library",owner,"image")
 
     def metadata(self, kind, filename):
         path = self.path(kind, filename)
@@ -206,25 +219,28 @@ class ExistingMedia:
                 raise ValueError("Not a PNG image.")
             width, height = image.size
         return {"id": kind + ":" + filename, "kind": kind, "filename": filename,
-                "name": ("Upload " + path.stem[:8] if kind == "upload" else path.stem),
+                "name": ("Upload " + Path(filename).stem[:8] if kind == "upload" else Path(filename).stem),
                 "width": width, "height": height, "bytes": stat.st_size,
                 "updated": datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()}
 
     def list(self):
-        result = []
-        with self.lock:
-            hidden = self.hidden()
-        for kind, root in self.roots.items():
-            for path in root.glob("*.png"):
-                if kind + ":" + path.name in hidden:
-                    continue
-                if working_marker(root, path.name).is_file():
-                    continue
-                try:
-                    result.append(self.metadata(kind, path.name))
-                except (OSError, ValueError, Image.DecompressionBombError):
-                    continue
-        return sorted(result, key=lambda a: (a["updated"], a["id"]), reverse=True)
+        result=[];cat=catalog_for(self.roots["upload"])
+        with self.lock:hidden=self.hidden()
+        with cat.connection() as c:
+            rows=c.execute("SELECT owner_id FROM media_references WHERE owner_kind='library' AND slot='image'").fetchall()
+            known={(r[0],r[1]) for r in c.execute("SELECT namespace,alias FROM media_aliases")}
+        candidates=set()
+        for (owner,) in rows:
+            kind,sep,filename=owner.partition(":")
+            if sep and kind in self.roots:candidates.add((kind,filename))
+        for kind,root in self.roots.items():
+            for p in root.glob("*.png"):
+                if (kind,p.name) not in known and not working_marker(root,p.name).is_file():candidates.add((kind,p.name))
+        for kind,filename in candidates:
+            if kind+":"+filename in hidden or working_marker(self.roots[kind],filename).is_file():continue
+            try:result.append(self.metadata(kind,filename))
+            except (OSError,ValueError,Image.DecompressionBombError):continue
+        return sorted(result,key=lambda a:(a["updated"],a["id"]),reverse=True)
 
     def thumb(self, kind, filename):
         path = self.path(kind, filename)
@@ -600,6 +616,7 @@ class AssetAPI:
                 if tomb.is_symlink() or tomb.is_junction() or not tomb.is_dir():
                     raise ValueError("Invalid saved asset deletion directory.")
                 shutil.rmtree(tomb)
+            cat=catalog_for(self.store.uploads);cat.release_owner("library","saved:"+filename);cat.collect()
             self.clean_memberships(filename)
         else:
             for rid in record["runs"]:
@@ -629,79 +646,46 @@ class AssetAPI:
         self.deletion_journal.finish(record)
 
     def recover_deletions(self):
-        """Never delete an existing original as part of recovery.
-
-        Intents are published before unlink/rename. No History or membership
-        mutation precedes that boundary. If an original still exists, the
-        removal did not happen; keep it. If absent, finish metadata and cleanup.
-        """
         with self.deletion_lock:
-            for record in self.deletion_journal.pending():
+            pending=list(self.deletion_journal.pending())
+            if not pending:return
+            cat=catalog_for(self.store.uploads)
+            for record in pending:
                 kind,name=record["kind"],record["name"]
                 if kind=="saved":
                     original=self.store.root/name
-                else:
-                    original=self.media.roots[kind]/name
-                if os.path.lexists(original):
-                    # A replaced/redirected original is not evidence that the
-                    # interrupted unlink failed. Leave the record for review.
-                    if original.is_symlink() or original.is_junction():
-                        raise ValueError("A pending deletion target changed. Media was not deleted.")
-                    if kind=="saved":
-                        if (self.store.root/(".deleted-"+name)).exists():
+                    if os.path.lexists(original):
+                        if original.is_symlink() or original.is_junction() or (self.store.root/(".deleted-"+name)).exists():
                             raise ValueError("A pending saved asset deletion needs recovery.")
-                    else:
-                        stat=original.stat()
-                        if (stat.st_size,stat.st_mtime_ns)!=(record["size"],record["mtime_ns"]):
-                            raise ValueError("A pending deletion target changed. Media was not deleted.")
-                    # Do not make an unrequested second attempt to remove a file.
+                        self.deletion_journal.finish(record)
+                    else:self._finalize_deletion(record)
+                    continue
+                with cat.connection() as c:
+                    edge=c.execute("SELECT 1 FROM media_references WHERE owner_kind='library' AND owner_id=? AND slot='image'",(kind+":"+name,)).fetchone()
+                    alias=c.execute("SELECT 1 FROM media_aliases WHERE namespace=? AND alias=?",(kind,name)).fetchone()
+                if edge:
                     self.deletion_journal.finish(record)
-                else:
+                elif alias or not (self.media.roots[kind]/name).exists():
                     self._finalize_deletion(record)
+                else:
+                    # A legacy pre-v4 pending operation did not remove the original.
+                    self.deletion_journal.finish(record)
 
     def _delete_planned(self,kind,filename,plan,c,reference_names,reference_cache):
-        path=self.media.path(kind,filename)
-        stat=path.stat()
-        affected=self._history_targets(kind,filename,plan)
-        # Same connection is essential: data_version is a per-connection token.
-        # Any other commit between discovery and the writer invalidates the
-        # read view. Replan outside the writer rather than trusting stale data.
-        for _ in range(5):
-            version=self._data_version(c)
-            if reference_cache.get("version")!=version:
-                protected=self._project_references(c,reference_names)
-                reference_cache.update(version=version,protected=protected)
-            try:
-                c.execute("BEGIN IMMEDIATE")
-            except sqlite3.OperationalError as exc:
-                if "locked" in str(exc).lower() or "busy" in str(exc).lower():
-                    raise ValueError("Projects are busy. Try deleting this image again.") from exc
-                raise
-            try:
-                if self._data_version(c)!=version:
-                    c.rollback()
-                    reference_cache.clear()
-                    continue
-                if filename in reference_cache["protected"]:
-                    raise ValueError("This image is used by a saved project or its revisions. Delete the project or keep the image.")
-                current=path.stat()
-                if (current.st_size,current.st_mtime_ns,current.st_ino)!=(stat.st_size,stat.st_mtime_ns,stat.st_ino):
-                    raise ValueError("This image changed. Refresh the Library and try again.")
-                record=self.deletion_journal.begin(kind,filename,runs=affected,size=stat.st_size,mtime_ns=stat.st_mtime_ns)
-                try:
-                    result=self.media.delete_file(kind,filename)
-                except (OSError,ValueError):
-                    if path.exists():
-                        self.deletion_journal.finish(record)
-                    raise
-                c.commit()
-            except BaseException:
-                c.rollback()
-                raise
-            # No SQLite writer is held during History/album/thumbnail I/O.
-            self._finalize_deletion(record,plan)
-            return result
-        raise ValueError("Projects changed while this image was being checked. Try deleting it again.")
+        path=self.media.path(kind,filename);stat=path.stat()
+        cat=catalog_for(self.store.uploads)
+        # The project save transaction records revision owners before commit.
+        # Existing History JSON is protected before logical removal.
+        for rid,(run,_) in plan.items():
+            visible=[image for image in run["images"] if not image.get("removed")]
+            if kind=="upload" and visible and (self.contains_filename(run.get("settings",{}),filename) or any(self.contains_filename(i.get("settings",{}),filename) for i in visible)):
+                cat.retain(kind,filename,owner_kind="history",owner_id=rid,slot="source:"+filename)
+            if kind=="output" and any(i.get("filename")==filename for i in visible):
+                cat.retain(kind,filename,owner_kind="history",owner_id=rid,slot="output:"+filename)
+        record=self.deletion_journal.begin(kind,filename,runs=(),size=stat.st_size,mtime_ns=stat.st_mtime_ns)
+        result=self.media.delete_file(kind,filename)
+        self._finalize_deletion(record,plan)
+        return result
 
     def delete_existing(self,kind,filename):
         with self.deletion_lock:
@@ -778,7 +762,7 @@ class AssetAPI:
                         name = f"{stem} ({i}).png"
                         i += 1
                     used.add(name.casefold())
-                    z.write(path, name)
+                    with pin_path(path):z.write(path,name)
         file.seek(0)
 
     async def batch_download(self, request):
@@ -810,7 +794,7 @@ class AssetAPI:
         headers = {"Cache-Control": "private, no-cache"}
         if kind == "download":
             headers["Content-Disposition"] = "attachment; filename*=UTF-8''" + quote(filename, safe="")
-        return web.FileResponse(path, headers=headers)
+        return media_file_response(path, headers=headers)
 
     async def existing_source(self, request):
         return await self.call(self.media.source, request.match_info["collection"], request.match_info["filename"])
@@ -886,4 +870,4 @@ class AssetAPI:
         headers = {"Cache-Control": "private, no-cache"}
         if kind == "download":
             headers["Content-Disposition"] = "attachment; filename=\"asset.png\"; filename*=UTF-8''" + quote(asset["name"] + ".png", safe="")
-        return web.FileResponse(path, headers=headers)
+        return media_file_response(path, headers=headers)

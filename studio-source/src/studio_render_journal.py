@@ -109,12 +109,14 @@ class RenderJournal:
             self._expire(db)
 
     def _expire(self, db):
+        db.execute("""DELETE FROM media_references WHERE owner_kind='job' AND owner_id IN
+            (SELECT id FROM studio_render_journal WHERE updated_at<? AND state IN ('completed','failed','cancelled','interrupted'))""",(time.time()-_RETENTION_SECONDS,))
         db.execute("""
             DELETE FROM studio_render_journal WHERE updated_at<?
             AND state IN ('completed','failed','cancelled','interrupted')
         """, (time.time() - _RETENTION_SECONDS,))
 
-    def admit(self, job_id, kind, *, project_id=None):
+    def admit(self, job_id, kind, *, project_id=None, media_names=()):
         with self.store.connection(write=True) as db:
             if project_id is not None:
                 require_id(project_id)
@@ -122,10 +124,19 @@ class RenderJournal:
                 if row is None or row[0]:
                     raise ProjectError("The render project is not available.", 409)
             self._expire(db)
-            return db.execute("""
+            admitted=db.execute("""
                 INSERT OR IGNORE INTO studio_render_journal (id,kind,state,updated_at,project_id)
                 VALUES (?,?,'pending',?,?)
             """, (job_id, kind, time.time(), project_id)).rowcount == 1
+            if admitted:
+                from media_catalog import MediaCatalog,reserve_reference
+                cat=MediaCatalog(self.store)
+                for name in media_names:
+                    rows=[cat._row(db,ns,name) for ns in ('input','mask','upload')];rows=[r for r in rows if r]
+                    if rows:
+                        if len({r[0] for r in rows})!=1:raise ProjectError("Conflicting render inputs.",409)
+                        reserve_reference(db,'job',job_id,'input:'+name,rows[0][0])
+            return admitted
 
     def running(self, job_id):
         self._move(job_id, "running", ("pending",))
@@ -141,8 +152,18 @@ class RenderJournal:
                 WHERE id=? AND state IN ({slots})
             """, (state, time.time(), job_id, *prior))
 
+    def _retain_results(self,db,job_id,images):
+        from media_catalog import MediaCatalog,reserve_reference
+        cat=MediaCatalog(self.store)
+        for image in images:
+            n=image.get('filename')
+            if not isinstance(n,str):continue
+            rows=[cat._row(db,ns,n) for ns in ('result','output')];rows=[r for r in rows if r]
+            if rows:reserve_reference(db,'job',job_id,'output:'+n,rows[0][0])
+
     def checkpoint(self, job_id, images):
         with self.store.connection(write=True) as db:
+            self._retain_results(db,job_id,images)
             db.execute("""
                 UPDATE studio_render_journal SET results_json=?,updated_at=?
                 WHERE id=? AND state IN ('running','cancelling')
@@ -152,6 +173,7 @@ class RenderJournal:
         if outcome not in _TERMINAL:
             raise ValueError("Invalid render outcome.")
         with self.store.connection(write=True) as db:
+            self._retain_results(db,job_id,images)
             db.execute("""
                 UPDATE studio_render_journal SET state=?,updated_at=?,results_json=?,error_code=?,partial_errors_json=?,history_error=?
                 WHERE id=? AND state IN ('pending','running','cancelling')

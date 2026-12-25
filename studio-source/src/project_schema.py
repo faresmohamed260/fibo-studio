@@ -8,10 +8,11 @@ import sqlite3
 import uuid
 from project_domain import ProjectError
 
-CURRENT_SCHEMA_VERSION = 3
+CURRENT_SCHEMA_VERSION = 4
 # No documented pre-v3 versioned migrations exist. Future releases must declare
 # each audited consecutive transition here, and update the canonical target shape.
 VERSION_MIGRATIONS = {}
+from media_catalog import MEDIA_SQL, TABLES as MEDIA_TABLES
 CORE_SCHEMA = (
     """CREATE TABLE projects(id TEXT PRIMARY KEY, name TEXT NOT NULL, revision INTEGER NOT NULL,
         created TEXT NOT NULL, updated TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0)""",
@@ -81,24 +82,25 @@ def normalized(sql):
                    for i,piece in enumerate(pieces))
 
 @lru_cache(maxsize=1)
-def canonical():
+def canonical(schema_version=None):
     with closing(sqlite3.connect(':memory:')) as c:
-        for sql in (*CORE_SCHEMA,WORKSPACE_SQL,FORMATS_SQL,*FORMAT_TRIGGERS,JOURNAL_SQL,JOURNAL_INDEX_SQL):
+        for sql in (*CORE_SCHEMA,WORKSPACE_SQL,FORMATS_SQL,*FORMAT_TRIGGERS,JOURNAL_SQL,JOURNAL_INDEX_SQL,*(MEDIA_SQL if (schema_version or CURRENT_SCHEMA_VERSION)>=4 else ())):
             c.execute(sql)
         return {t:signature(c,t) for t in objects(c,'table')},objects(c,'trigger'),objects(c,'index'),objects(c,'table')
 
-def inspect_schema(c,*,allow_empty=False):
+def inspect_schema(c,*,allow_empty=False,expected_version=None):
     """Read-only shape validation. Return the exact known additive work, never infer missing core tables."""
     v=version(c);tables=objects(c,'table');triggers=objects(c,'trigger');views=objects(c,'view');indices=objects(c,'index')
     if v==0 and allow_empty and not (tables or triggers or views or indices):
         return ('initialize',)
-    if v!=CURRENT_SCHEMA_VERSION:
-        raise incompatible(f"Found version {v}; expected {CURRENT_SCHEMA_VERSION}.")
-    specs,expected_triggers,expected_indices,expected_tables=canonical()
+    expected_version=expected_version or CURRENT_SCHEMA_VERSION
+    if v!=expected_version:
+        raise incompatible(f"Found version {v}; expected {expected_version}.")
+    specs,expected_triggers,expected_indices,expected_tables=canonical(expected_version)
     unknown=set(tables)-set(specs)-{'ai_jobs'}
     if unknown or views or set(triggers)-set(expected_triggers) or set(indices)-set(expected_indices):
         raise incompatible("Unrecognized database structure.")
-    for name in CORE_TABLES:
+    for name in (*CORE_TABLES,*(MEDIA_TABLES if expected_version>=4 else ())):
         if name not in tables or signature(c,name)!=specs[name] or tuple(signature(c,name)[0])!=tuple(specs[name][0]) or normalized(tables[name])!=normalized(expected_tables[name]):
             raise incompatible(f"Required table {name} is missing or malformed.")
     for name in ('studio_workspace_revisions','project_formats'):
@@ -121,6 +123,7 @@ def inspect_schema(c,*,allow_empty=False):
             raise incompatible("Render journal index is malformed.")
     elif JOURNAL_INDEX in indices:
         raise incompatible("Render journal index has no journal.")
+    if expected_version>=4 and ("media_refs_digest" not in indices or normalized(indices["media_refs_digest"])!=normalized(expected_indices["media_refs_digest"])):raise incompatible("Media reference index is missing or malformed.")
     work=[]
     if 'project_formats' not in tables:work.append('project-formats')
     if JOURNAL not in tables or set(signature(c,JOURNAL)[0])!=set(specs[JOURNAL][0]) or JOURNAL_INDEX not in indices:
@@ -261,7 +264,7 @@ def migrate_database(path,target,migrations,validate,snapshot_dir):
             saved=snapshot(path,start,snapshot_dir)
             for old,new,fn in steps:
                 if version(c)!=old:raise incompatible('Unexpected migration source version.')
-                safe_callback(c,fn)
+                safe_callback(c,lambda c:fn(c,saved)) if old==3 and fn is migrate_v3_media else safe_callback(c,fn)
                 if version(c)!=old:raise incompatible('Migration callback changed the schema version.')
                 c.execute(f'PRAGMA user_version={new}')
             safe_callback(c,validate)
@@ -302,6 +305,7 @@ def initialize_project_database(path,install_project_formats,verify_formats,*,gu
                     for sql in CORE_SCHEMA:c.execute(sql)
                     safe_callback(c,install_project_formats)
                     install_journal(c)
+                    for sql in MEDIA_SQL:c.execute(sql)
                     c.execute(f'PRAGMA user_version={CURRENT_SCHEMA_VERSION}')
                 elif work:
                     check_integrity(c)
@@ -324,3 +328,15 @@ def initialize_project_database(path,install_project_formats,verify_formats,*,gu
     except ProjectError:raise
     except Exception as exc:
         raise incompatible('The project database could not be safely initialized or upgraded.') from exc
+
+def migrate_v3_media(c,saved):
+    work=inspect_schema(c,expected_version=3)
+    from project_store import verify_project_formats
+    if 'project-formats' in work:install_formats(c,verify_project_formats)
+    if 'render-journal' in work:install_journal(c)
+    for sql in MEDIA_SQL:c.execute(sql)
+    from media_migration import migrate_media
+    db=Path(c.execute('PRAGMA database_list').fetchone()[2])
+    migrate_media(c,db.parent,saved)
+
+VERSION_MIGRATIONS[3]=(4,migrate_v3_media)

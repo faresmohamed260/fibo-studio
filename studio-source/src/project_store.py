@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 from studio_render_journal import project_has_active_renders
+from media_catalog import MediaCatalog, reserve_reference
 import math
 import os
 import re
@@ -226,6 +227,7 @@ class ProjectStore:
             doc["name"]=name(title if title is not None else (doc["name"][:155]+" copy"))
             new=self._insert(c,doc)
             c.execute("INSERT INTO project_assets SELECT ?,asset_id,name,created FROM project_assets WHERE project_id=?",(new,pid))
+            for (aid,) in c.execute("SELECT asset_id FROM project_assets WHERE project_id=?",(new,)):reserve_reference(c,"legacy_project",new,aid,aid)
             return self._get(c,new)
 
     def revisions(self,pid):
@@ -255,20 +257,21 @@ class ProjectStore:
             raise ProjectError(str(exc)) from exc
         except (OSError,ValueError,Image.DecompressionBombError) as exc:
             raise ProjectError("Unsupported or corrupt image.") from exc
-        content=buf.getvalue();aid=hashlib.sha256(content).hexdigest()
-        path=self.blobs/(aid+".png");t=now()
-        with self.connection(True) as c:
-            self.require_format(c,pid,LEGACY_FORMAT)
-            if not path.exists():
-                tmp=self.blobs/(identifier()+".tmp")
-                try:
-                    with tmp.open("xb") as stream:
-                        stream.write(content);stream.flush();os.fsync(stream.fileno())
-                    os.replace(tmp,path)
-                finally: tmp.unlink(missing_ok=True)
-            c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?)",(aid,w,h,len(content),t))
-            c.execute("INSERT OR IGNORE INTO project_assets VALUES(?,?,?,?)",(pid,aid,filename,t))
-            return self._asset(c,pid,aid)
+        content=buf.getvalue();aid=hashlib.sha256(content).hexdigest();t=now()
+        with self.connection() as c:self.require_format(c,pid,LEGACY_FORMAT)
+        cat=MediaCatalog(self);token=identifier();stage=self.root/("."+token+".tmp")
+        try:
+            with stage.open("xb") as f:f.write(content);f.flush();os.fsync(f.fileno())
+            cat.admit(stage,"legacy",aid,owner_kind="legacy_pending",owner_id=token,slot=aid)
+            with self.connection(True) as c:
+                self.require_format(c,pid,LEGACY_FORMAT)
+                c.execute("INSERT OR IGNORE INTO assets VALUES(?,?,?,?,?)",(aid,w,h,len(content),t))
+                c.execute("INSERT OR IGNORE INTO project_assets VALUES(?,?,?,?)",(pid,aid,filename,t))
+                reserve_reference(c,"legacy_project",pid,aid,aid)
+                cat.release_owner("legacy_pending",token,c=c)
+                return self._asset(c,pid,aid)
+        except (OSError,ValueError) as exc:raise ProjectError("Media admission failed: "+str(exc),409) from exc
+        finally:stage.unlink(missing_ok=True)
 
     def _asset(self,c,pid,aid):
         require_id(aid,64)
@@ -284,9 +287,8 @@ class ProjectStore:
     def asset_path(self,pid,aid):
         with self.connection() as c:
             self.require_format(c,pid,LEGACY_FORMAT);self._asset(c,pid,aid)
-            path=self.blobs/(aid+".png")
-            if not path.is_file(): raise ProjectError("Asset file missing.",500)
-            return path
+            try:return MediaCatalog(self).resolve_owner("legacy_project",pid,aid)
+            except (OSError,ValueError) as exc:raise ProjectError("Asset file missing or corrupt.",500) from exc
 
     def _history(self,c,pid):
         row=c.execute("SELECT past,future FROM document_history WHERE project_id=?",(pid,)).fetchone()
@@ -347,4 +349,4 @@ class ProjectStore:
             if not row: raise ProjectError("Revision not found.",404)
             assets={r[0] for r in c.execute("SELECT asset_id FROM project_assets WHERE project_id=?",(pid,))}
             doc=validate_document(decode_project_object(row["document"]),assets)
-            return rev,doc,{a:self.blobs/(a+".png") for a in assets}
+            return rev,doc,{a:MediaCatalog(self).resolve("legacy",a,c=c) for a in assets}

@@ -152,8 +152,11 @@ class RenderQueue:
         record = {"cancel": Event(), "images": [], "finished": None, "outcome": {}, "state": "pending",
                   "layer_token": layer_token, "project_id": project_id}
         try:
-            admitted = (self.journal.admit(job_id, operation) if project_id is None else
-                        self.journal.admit(job_id, operation, project_id=project_id))
+            from workspace_media import request_media_names
+            media_names=request_media_names(data)
+            kwargs={'project_id':project_id} if project_id is not None else {}
+            if media_names:kwargs['media_names']=media_names
+            admitted=self.journal.admit(job_id,operation,**kwargs)
         except ProjectError as error:
             return web.json_response({"error": str(error)}, status=error.status)
         if not admitted:
@@ -282,4 +285,3 @@ class RenderQueue:
                 task.cancel()
             return web.json_response({"cancelled": True})
         return web.json_response({"cancelling": True})
-

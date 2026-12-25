@@ -50,11 +50,15 @@ def _plan(c,store,pid=None,purge=False):
     rows={r["id"]:r["bytes"] for r in c.execute("SELECT id,bytes FROM assets")}
     if not remaining<=set(rows):raise ProjectError("Missing asset metadata.",500)
     # Check all registered files before destructive work.
+    from media_catalog import MediaCatalog
+    catalog=MediaCatalog(store)
     for a,n in rows.items():
-        require_id(a,64);path=store.blobs/(a+".png")
-        if not path.is_file() or path.stat().st_size!=n:raise ProjectError("Missing or truncated asset; aborting cleanup.",500)
+        require_id(a,64)
+        try:path=catalog.resolve("legacy",a,c=c)
+        except (OSError,ValueError) as exc:raise ProjectError("Missing or corrupt asset; aborting cleanup.",500) from exc
+        if path.stat().st_size!=n:raise ProjectError("Missing or truncated asset; aborting cleanup.",500)
     dead=sorted(set(rows)-remaining)
-    orphans=sorted(p.stem for p in store.blobs.glob("*.png") if re.fullmatch(r"[0-9a-f]{64}",p.stem) and p.stem not in rows)
+    orphans=[] # Old unclassified paths are retained for explicit migration review.
     result={"project_id":pid,"purge":purge,"projects":chosen,"memberships":remove,"blobs":dead,"orphans":orphans,"bytes":sum(rows[a] for a in dead)+sum((store.blobs/(a+".png")).stat().st_size for a in orphans)}
     result["token"]=hashlib.sha256(json.dumps(result,sort_keys=True).encode()).hexdigest()
     return result
@@ -77,14 +81,18 @@ def maintain(root,pid=None,purge=False,apply_token=None):
                     if table in t:c.execute(f"DELETE FROM {table} WHERE project_id=?",(pid,))
                 c.execute("DELETE FROM projects WHERE id=?",(pid,))
             else:c.executemany("DELETE FROM project_assets WHERE project_id=? AND asset_id=?",plan["memberships"])
+            from media_catalog import MediaCatalog
+            cat=MediaCatalog(store)
+            for project,aid in plan["memberships"]:cat.release_owner("legacy_project",project,aid,c=c)
+            if purge:
+                c.execute("DELETE FROM media_references WHERE owner_kind='project_revision' AND owner_id LIKE ?",(pid+":%",))
             c.executemany("DELETE FROM assets WHERE id=?",[(a,) for a in plan["blobs"]])
             if c.execute("PRAGMA foreign_key_check").fetchone():raise ProjectError("Foreign key check failed.",500)
-        # Metadata first, then unlink. If interrupted here, next dry run sees orphans.
-        # Exclusive lock excludes Studio and other supported maintenance processes.
+        # Canonical collect checks every owner, including Library and History.
+        # Old source-layout files remain as rollback evidence, not live owners.
         failures=[]
-        for a in plan["blobs"]+plan["orphans"]:
-            try:(store.blobs/(a+".png")).unlink(missing_ok=True)
-            except OSError:failures.append(a)
+        try:cat.collect()
+        except OSError:failures.append("media-reclamation")
         return {**plan,"applied":True,"unlink_failures":failures}
 
 if __name__=="__main__":
