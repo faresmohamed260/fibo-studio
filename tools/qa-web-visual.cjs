@@ -159,6 +159,7 @@ async function main(){
     await call('Page.navigate',{url});
     await wait("Boolean(document.getElementById('nav-settings')?.onclick)");
     if (args.includes('--runtime-release-contract')) return await require('./qa-runtime-release-contract.cjs')({call,ev,wait,click,hasHeldJob:()=>[...generatedJobs.values()].some(job=>job.instruction==='QA hold rendering')});
+    if (args.includes('--editor-ui-contract')) return await require('./qa-editor-ui-contract.cjs')({call,ev,wait,click,reloadPage,artifacts,web,moduleName,generatedJobs,errors});
     if (args.includes('--edit-state-contract')) return await require('./qa-edit-state-contract.cjs')({call,ev,wait,click,artifacts});
     await ev("localStorage.setItem('fibo-shell-nav-collapsed','true');localStorage.removeItem('fibo-prompt-processing-v1')");
     await reloadPage({ignoreCache:true});

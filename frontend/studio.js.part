@@ -956,6 +956,23 @@ const $ = (id) => document.getElementById(id);
     }
   }
 
+  // Chromium's native editing transaction keeps prompt history independent of
+  // document history. Direct Range mutation does not preserve that Undo stack.
+  // Keep the deprecated API at this single, capability-checked boundary until
+  // a supported replacement passes the real keyboard/clipboard tests.
+  function insertPromptContent(command,value){
+    if(command!=="insertText"&&command!=="insertHTML")return false;
+    try{
+      if(document.queryCommandSupported(command)&&document.execCommand(command,false,value))return true;
+    }catch{}
+    queueNotice("This browser could not insert the prompt content. Try again or enter it directly.");
+    return false;
+  }
+  function pastePlainPrompt(event){
+    event.preventDefault();
+    const text=event.clipboardData?.getData("text/plain");
+    if(text)insertPromptContent("insertText",text);
+  }
   const rememberedRanges=new Map();
   function insertMention(editor,target,range=null){
     if(!internalTag(target))return;
@@ -967,7 +984,7 @@ const $ = (id) => document.getElementById(id);
     if(!range)range=editor===promptEditor?promptSelection:rememberedRanges.get(editor);
     if(!range||!editor.contains(range.commonAncestorContainer)){range=document.createRange();range.selectNodeContents(editor);range.collapse(false);}
     editor.focus();const selection=getSelection();selection.removeAllRanges();selection.addRange(range);
-    document.execCommand("insertHTML",false,makeMention(target).outerHTML+"&nbsp;");
+    if(!insertPromptContent("insertHTML",makeMention(target).outerHTML+"&nbsp;"))return;
     rememberPromptSelection();promptChanged(editor);
   }
   function insertImageTag(target){insertMention(promptEditor,target);}
@@ -975,7 +992,7 @@ const $ = (id) => document.getElementById(id);
     const selection=getSelection();
     if(selection.rangeCount&&generationPrompt.contains(selection.getRangeAt(0).commonAncestorContainer))rememberedRanges.set(generationPrompt,selection.getRangeAt(0).cloneRange());
   });
-  generationPrompt.addEventListener("paste",event=>{event.preventDefault();document.execCommand("insertText",false,event.clipboardData.getData("text/plain"));});
+  generationPrompt.addEventListener("paste",pastePlainPrompt);
   generationPrompt.addEventListener("drop",event=>event.preventDefault());
 
   // Autocomplete is anchored at the caret and only lists actual uploaded layers.
@@ -1111,10 +1128,7 @@ const $ = (id) => document.getElementById(id);
 
 
   document.addEventListener("selectionchange", rememberPromptSelection);
-  promptEditor.addEventListener("paste", (event) => {
-    event.preventDefault();
-    document.execCommand("insertText", false, event.clipboardData.getData("text/plain"));
-  });
+  promptEditor.addEventListener("paste",pastePlainPrompt);
   promptEditor.addEventListener("drop", (event) => event.preventDefault());
 
   function pickFile(target) {
@@ -2069,10 +2083,6 @@ const $ = (id) => document.getElementById(id);
   function restoreRunSettings({ mode, seed, request }) {
     if (mode === "generate") {
       restoreNamedPrompt(generationPrompt,request.instruction);
-
-
-      $("generation-vgl-writer").value = request.vgl_writer === "off" ? "off" : "qwen";
-      syncWriterNote("generation-vgl-writer");
       $("generation-seed").value = seed;
       $("generation-randomize").checked = false;
       $("generation-steps").value = request.steps ?? 4;
@@ -2099,10 +2109,6 @@ const $ = (id) => document.getElementById(id);
       updatePreview();
       restoreNamedPrompt(promptEditor,request.instruction);
       promptSelection = null;
-
-
-      $("vgl-writer").value = request.vgl_writer === "off" ? "off" : "qwen";
-      syncWriterNote("vgl-writer");
       $("seed").value = seed;
       $("randomize").checked = false;
       $("steps").value = request.steps ?? 4;
@@ -3684,7 +3690,7 @@ const $ = (id) => document.getElementById(id);
   }
   function layerSwitchBlocked(){return Boolean(compositionBusy||editorCommitting||activeRender||queueJobs.length||committingLayer||preparing("edit")||preparing("generate")||bgBusy||bgCorrection||bgOpeningCorrection);}
   const workspaceRows=new Map();
-  const sharedSettings=["vgl-writer","seed","randomize","steps","image-count"];
+  const sharedSettings=["seed","randomize","steps","image-count"];
   function copyLayerSettings(from,to){
     for(const key of sharedSettings){
       const src=$(from+key),dst=$(to+key);
@@ -3692,7 +3698,7 @@ const $ = (id) => document.getElementById(id);
       else if(key==="image-count")setImageCount(dst.id,src.value);
       else dst.value=src.value;
     }
-    $(to+"steps").dispatchEvent(new Event("input"));syncWriterNote(to+"vgl-writer");
+    $(to+"steps").dispatchEvent(new Event("input"));
   }
   function loadLayerDraft(layer){
     const draft=layer.draft;
@@ -3711,7 +3717,7 @@ const $ = (id) => document.getElementById(id);
       else if(typeof v==="string")input.value=v;
     }
     if(aspectControl.value==="custom"){widthControl.value=draft.width||1024;heightControl.value=draft.height||1024;}
-    updateAspectTrigger();syncWriterNote("generation-vgl-writer");$("generation-steps").dispatchEvent(new Event("input"));
+    updateAspectTrigger();$("generation-steps").dispatchEvent(new Event("input"));
   }
   function rememberTemporarySelection(){
     if(!selectedLayerId||!state.sourcePath||layerMaskMode)return;
@@ -5375,25 +5381,9 @@ const $ = (id) => document.getElementById(id);
     }
   };
 
-  function syncWriterNote(id) {
-    const el = $(id), toggle = $(id+"-toggle");
-    el.value = "qwen"; // Local VGL is an internal Studio capability, not a user setting.
-    toggle.checked = el.value === "qwen";
-    toggle.disabled = true;
-    el.closest(".vgl-writer-field").querySelector(".vgl-writer-note").hidden = !toggle.checked;
-  }
-  for (const id of ["vgl-writer", "generation-vgl-writer"]) {
-    $(id).addEventListener("change", () => syncWriterNote(id));
-    $(id+"-toggle").addEventListener("change", () => {
-      $(id).value = "qwen";
-      $(id).dispatchEvent(new Event("change", {bubbles:true}));
-    });
-    syncWriterNote(id);
-  }
-
   const draftFields = {
-    edit: [  "vgl-writer", "seed", "randomize", "steps", "image-count", ...outpaintSides.map(side=>"outpaint-"+side), ...outpaintSides.map(side=>"overlap-"+side), "overlap-mode"],
-    generate: ["generation-prompt",   "generation-vgl-writer",
+    edit: ["seed", "randomize", "steps", "image-count", ...outpaintSides.map(side=>"outpaint-"+side), ...outpaintSides.map(side=>"overlap-"+side), "overlap-mode"],
+    generate: ["generation-prompt",
       "generation-seed", "generation-randomize", "generation-steps", "generation-image-count"],
   };
   const draftFieldIds = new Set([...Object.values(draftFields).flat(),
@@ -5796,7 +5786,6 @@ const $ = (id) => document.getElementById(id);
         else if (typeof value === "string") input.value = value;
       }
       if(mode==="edit") { updateOutpaintDimensions(); updatePreview(); }
-      syncWriterNote(mode === "edit" ? "vgl-writer" : "generation-vgl-writer");
       $(mode === "edit" ? "steps" : "generation-steps").dispatchEvent(new Event("input"));
     }
   }
@@ -7528,26 +7517,51 @@ const $ = (id) => document.getElementById(id);
   }
   // Materialize at the inference boundary, not when a geometry edit is
   // confirmed. Reuse a prepared source for repeated SAM clicks on that recipe.
-  const cropThumbnails=new WeakMap(), thumbnailView=new WeakMap();
+  const cropThumbnails=new Map(), thumbnailView=new WeakMap();
+  const cropThumbnailLimit=64;
+  function cropThumbnailKey(layer,url){
+    const steps=layer.cropRecipe.steps.map(s=>[s.x,s.y,s.w,s.h,s.turn,s.angle,!!s.flipX,!!s.flipY]);
+    const size=layerPixelSize(layer,null),scale=Math.min(1,128/Math.max(size.width,size.height));
+    return JSON.stringify([layer.path,url,steps,Math.max(1,Math.round(size.width*scale)),Math.max(1,Math.round(size.height*scale))]);
+  }
   function syncCropThumbnail(element,layer,url){
     const recipe=layer.cropRecipe;
     if(!recipe){thumbnailView.delete(element);if(element.getAttribute("src")!==url)element.src=url;return;}
-    let entry=cropThumbnails.get(recipe);
-    if(!entry){
-      entry={url:null};cropThumbnails.set(recipe,entry);
+    const key=cropThumbnailKey(layer,url);
+    let entry=cropThumbnails.get(key);
+    if(entry){
+      cropThumbnails.delete(key);cropThumbnails.set(key,entry);
+    }else{
+      // Snapshot the recipe: edits and Undo/Redo can replace its object.
+      const captured={steps:recipe.steps.map(s=>({...s}))};
+      const source=layer.path;
+      entry={url:null};cropThumbnails.set(key,entry);
+      if(cropThumbnails.size>cropThumbnailLimit)cropThumbnails.delete(cropThumbnails.keys().next().value);
       entry.ready=(async()=>{
-        const img=await compImage(layer.path)?.promise;if(!img)return;
+        let decoded=compImage(source);
+        // A failed composition decode is retained for strict export reporting.
+        // Retrying this thumbnail explicitly releases only that failed entry.
+        if(decoded?.error&&compositionImages.get(source)===decoded){compositionImages.delete(source);decoded=compImage(source);}
+        const img=await decoded?.promise;if(!img)throw Error("Crop thumbnail source unavailable.");
         await new Promise(resolve=>setTimeout(resolve,0));
-        const {width,height}=layerPixelSize(layer,img),scale=Math.min(1,128/Math.max(width,height)),canvas=document.createElement("canvas");
+        const {width,height}=layerPixelSize({cropRecipe:captured},img),scale=Math.min(1,128/Math.max(width,height)),canvas=document.createElement("canvas");
         canvas.width=Math.max(1,Math.round(width*scale));canvas.height=Math.max(1,Math.round(height*scale));
-        drawLayerPixels(canvas.getContext("2d"),{cropRecipe:recipe},img,0,0,canvas.width,canvas.height);
+        drawLayerPixels(canvas.getContext("2d"),{cropRecipe:captured},img,0,0,canvas.width,canvas.height);
         entry.url=canvas.toDataURL();
-      })().catch(()=>{});
+      })().catch(()=>{
+        if(cropThumbnails.get(key)===entry)cropThumbnails.delete(key);
+      });
     }
     if(thumbnailView.get(element)===entry)return;
     thumbnailView.set(element,entry);
-    element.src=entry.url||url;
-    if(!entry.url)void entry.ready.then(()=>{if(entry.url&&thumbnailView.get(element)===entry)element.src=entry.url;});
+    if(entry.url){element.src=entry.url;return;}
+    // Neutral transparent placeholder; never flash the uncropped or old source.
+    element.src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
+    void entry.ready.then(()=>{
+      if(thumbnailView.get(element)!==entry)return;
+      if(entry.url)element.src=entry.url;
+      else thumbnailView.delete(element);
+    });
   }
   const preparedCropInputs=new WeakMap();
   async function materializeLayerInput(layer,source){
@@ -8297,13 +8311,22 @@ const $ = (id) => document.getElementById(id);
   function hideBackgroundEffectPreview(){bgPreviewVersion++;bgPreviewKey="";const canvas=$("bg-effect-overlay");if(canvas)canvas.hidden=true;}
   const effectImageCache=new Map();
   async function effectImage(uri){
-    if(!effectImageCache.has(uri)){
-      const image=new Image();image.src=uri;
-      const pending=image.decode().then(()=>image).catch(error=>{effectImageCache.delete(uri);throw error;});
-      if(effectImageCache.size>12)effectImageCache.clear();
+    let pending=effectImageCache.get(uri);
+    if(pending){
+      // Hits renew recency, including an in-flight decode.
+      effectImageCache.delete(uri);
       effectImageCache.set(uri,pending);
+      return pending;
     }
-    return effectImageCache.get(uri);
+    const image=new Image();image.src=uri;
+    pending=image.decode().then(()=>image).catch(error=>{
+      // An evicted decode can settle after a newer decode for this URI.
+      if(effectImageCache.get(uri)===pending)effectImageCache.delete(uri);
+      throw error;
+    });
+    effectImageCache.set(uri,pending);
+    if(effectImageCache.size>13)effectImageCache.delete(effectImageCache.keys().next().value);
+    return pending;
   }
   function drawCover(ctx,image,w,h){const scale=Math.max(w/image.naturalWidth,h/image.naturalHeight),iw=image.naturalWidth*scale,ih=image.naturalHeight*scale;ctx.drawImage(image,(w-iw)/2,(h-ih)/2,iw,ih);}
   function renderBackgroundEffect(canvas,original,cutout,replacement,effect,selection=false,thumbnail=false){
