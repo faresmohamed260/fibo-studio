@@ -12,7 +12,6 @@ import random
 import re
 import shutil
 import uuid
-import zipfile
 from pathlib import Path
 from threading import Event
 
@@ -35,7 +34,7 @@ from project_store import ProjectStore
 from project_api import ProjectAPI, project_errors
 from studio_workspace_store import StudioWorkspaceStore
 from studio_render_journal import RenderJournal
-from media_catalog import media_file_response,pin_path
+from media_catalog import media_file_response
 from studio_render_queue import RenderQueue, without_removed_controls
 from pixel_policy import MODERN, GENERATE, UPSCALE, MAX_UPLOAD_BYTES, checked_image, image_size, upload_limit_message, PixelLimitError
 
@@ -155,7 +154,6 @@ class Studio:
             web.get(r"/local/history/{run_id:[0-9a-f]{32}}/{asset}/{index:\d+}", self.history_image),
             web.get(r"/local/history/{run_id:[0-9a-f]{32}}/input/{slot}", self.history_input),
             web.post(r"/local/history/{run_id:[0-9a-f]{32}}/source/{index:\d+}", self.promote_history_source),
-            web.get(r"/local/history/{run_id:[0-9a-f]{32}}/zip", self.history_zip),
             web.static("/example_images", UPSTREAM / "example_images"),
         ])
         GeminiSettings(STUDIO_PORT).register(self.app)
@@ -813,24 +811,6 @@ class Studio:
         if not path.is_file():
             raise web.HTTPNotFound()
         return media_file_response(path)
-
-    async def history_zip(self, request):
-        run = self.history_run(request)
-        def archive():
-            buffer = io.BytesIO()
-            with zipfile.ZipFile(buffer, "w") as bundle:
-                for image in run["images"]:
-                    if image.get("removed"):
-                        continue
-                    path = self.saved_image_path(image["filename"])
-                    with pin_path(path):bundle.write(path,image["filename"])
-            return buffer.getvalue()
-        try:
-            body = await asyncio.to_thread(archive)
-        except (FileNotFoundError, web.HTTPNotFound):
-            return web.json_response({"error": "History changed during download. Refresh History and try again."}, status=409)
-        return web.Response(body=body, content_type="application/zip",
-                            headers={"Content-Disposition": f'attachment; filename="fibo-batch-{run["id"][:10]}.zip"'})
 
     async def draft_upload(self, request):
         path = input_path(UPLOADS, request.match_info["name"])

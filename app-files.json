@@ -336,8 +336,8 @@
     "sha256": "1623a13f455c52e7f0ba7ebda29bb250d3ff1002f5ed10421bc76291865df1dd"
   },
   "src/object_separation.py": {
-    "bytes": 4011,
-    "sha256": "3fdb882d4a878b96bd2a30edec8e82563c77d0e7ce262b3c69eb1bccb360be41"
+    "bytes": 4407,
+    "sha256": "2628110c33ca81e90df1e9b7d04a73895eb733ed69cbab0217c9e72c6715ca77"
   },
   "src/outpainting.py": {
     "bytes": 10107,
@@ -396,8 +396,8 @@
     "sha256": "a8a262db99b59b4ab573feaf4adad99b1d3916220e83211c12bfd4865d203aa0"
   },
   "src/studio_app.py": {
-    "bytes": 65275,
-    "sha256": "cac2aaf701f06dd81d55289522311fe821c7c23914bc0bff72ee818e68615fee"
+    "bytes": 64209,
+    "sha256": "9a4384484c6613d5070b4c8efd0148bca93417794584b41d048740ca48f721b6"
   },
   "src/studio_logging.py": {
     "bytes": 3266,

@@ -3,7 +3,7 @@
   "platform": "win32-x64",
   "studio": {
     "source_revision": "5ae75a4f491390d779e00f9adea44efd86358ab6",
-    "sha256": "860b4bf2d2c01802c1a3568f2af3cd7b03942b47ac44585c2e03db47a8b7cc40",
+    "sha256": "f152b23f5cc352987d63f3f364a4ede980b2633223ab5d11f6f00903e8c9e5fa",
     "source_archive_sha256": "66f7b75bc8b1ae572012aec041280e8bebf66c73a669bb55ef677825c9b1a9dd",
     "worker_failure_source_revision": "9d040c36552816e4431d9aa9973b9dc9ea34873a"
   },

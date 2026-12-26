@@ -44,7 +44,12 @@ def separate(engine,source,matte,radius=8,threshold=4,fill_holes=False):
     matte,support=prepare_masks(matte,radius,threshold,fill_holes)
     foreground,position=extract(source,matte)
     background=engine.inpaint(source.convert("RGB"),support,context_margin=8)
-    assert np.array_equal(np.asarray(background)[~support],np.asarray(source.convert("RGB"))[~support])
+    if not isinstance(background, Image.Image):
+        raise ValueError("Reconstruction failed: expected an RGB image.")
+    if background.mode != "RGB" or background.size != source.size:
+        raise ValueError("Reconstruction failed: background mode or dimensions do not match the source.")
+    if not np.array_equal(np.asarray(background)[~support],np.asarray(source.convert("RGB"))[~support]):
+        raise ValueError("Reconstruction failed: pixels outside the removal support changed.")
     return foreground,position,background,Image.fromarray(support.astype(np.uint8)*255)
 
 
