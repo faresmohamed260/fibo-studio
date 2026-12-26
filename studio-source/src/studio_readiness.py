@@ -10,6 +10,8 @@ from aiohttp import ClientError, ClientSession, ClientTimeout
 
 import gemini_vgl
 import kandinsky_backend
+import native_prompt_guard as native_guard
+from paths import COMFY
 from comfy_backend import BASE, SETUP_WORKER, TEXT_ENCODER, WORKSPACE
 from paths import missing_managed_qwen_support
 
@@ -85,9 +87,11 @@ class StudioReadiness:
             (files / "text_encoders" / TEXT_ENCODER, "text encoder"),
             (files / "vae" / "flux2-vae.safetensors", "VAE"),
         ) if not path.is_file()), None)
+        recovery=native_guard.pending(BASE,COMFY) is not None
         def reason(required, missing=None):
             if studio.stopping:
                 return "Studio is shutting down."
+            if recovery:return native_guard.RECOVERY_MESSAGE
             if missing:
                 return f"Missing or incomplete: {missing}."
             if not nodes:
@@ -100,7 +104,9 @@ class StudioReadiness:
         except OSError:
             upscale_model = False
         generation = reason(FIBO_NODES, fibo_missing)
-        upscale = reason(UPSCALE_NODES, None if upscale_model else "Kandinsky upscale model")
+        upscale = reason(UPSCALE_NODES)
+        if upscale is None and not upscale_model:
+            upscale = kandinsky_backend.readiness_reason() or "Kandinsky upscale model is not ready."
         background_error = reason(BACKGROUND_NODES, None if background.is_file() else "background removal model")
         qwen_missing = None if (files / "text_encoders" / TEXT_ENCODER).is_file() else "Qwen encoder"
         support_missing = missing_managed_qwen_support()
@@ -108,7 +114,7 @@ class StudioReadiness:
             qwen_missing = f"Qwen support file {support_missing}"
         qwen = reason(QWEN_NODES, qwen_missing)
         gemini = reason(GEMINI_NODES, None if gemini_vgl.available() else "Gemini configuration")
-        sam = "Studio is shutting down." if studio.stopping else studio.segmenter.unavailable_reason
+        sam = "Studio is shutting down." if studio.stopping else native_guard.RECOVERY_MESSAGE if recovery else studio.segmenter.unavailable_reason
         errors = dict(editor=editor_error, generate=generation, edit=generation, background=background_error,
                       upscale=upscale, segmentation=sam, qwen=qwen, gemini=gemini)
         return {"loaded": bool(nodes), "editor_ready": editor_error is None,

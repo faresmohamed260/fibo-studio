@@ -14,6 +14,7 @@ from PIL import Image, ImageFilter
 
 from paths import AI_PYTHON, COMFY_MAIN, MANAGED_INSTALL, SRC, COMFY as RUNTIME, WORKSPACE, OUTPUTS
 from staged_inputs import StagedInputs, reap_staged_inputs
+import native_prompt_guard as native_guard
 from comfy_model_recovery import ComfyError, ModelReadError, reader_failure, one_reader_retry
 from studio_logging import event
 from gemini_transport import gemini_failure_code, GEMINI_FAILURE_MESSAGES
@@ -179,6 +180,8 @@ class ComfyBackend:
             self.last_activity = time.monotonic()
             self.idle_released = False
             try:
+                if self.stopping.is_set():raise RenderCancelled("Studio is shutting down.")
+                self._recover_unresolved_prompt()
                 self._start()
             except RenderCancelled:
                 raise
@@ -201,6 +204,29 @@ class ComfyBackend:
             self.failure_reason = None
             self.recovery_attempts = 0
             return None
+
+    def _recover_unresolved_prompt(self):
+        unresolved=native_guard.pending(BASE,RUNTIME)
+        if unresolved is None:return
+        # Only the process tracked by this Studio is eligible for retirement.
+        # Never infer idle or kill an unrelated process from a missing response.
+        if self.process is None:
+            raise ComfyError(native_guard.RECOVERY_MESSAGE)
+        if self.process.poll() is None:
+            if not SETUP_WORKER or not self.listener_owned():
+                raise ComfyError(native_guard.RECOVERY_MESSAGE)
+            try:
+                response=requests.get(BASE+"/queue",timeout=2)
+                response.raise_for_status()
+                running,pending=native_guard.queue_ids(response.json())
+            except (requests.RequestException,ValueError,TypeError) as exc:
+                raise ComfyError(native_guard.RECOVERY_MESSAGE) from exc
+            if (running|pending)-{unresolved[0]}:
+                raise ComfyError(native_guard.RECOVERY_MESSAGE)
+        # Native stop has a bounded graceful/forced fallback for this owned
+        # child, and removes quarantined files only after confirmed exit.
+        self._stop()
+        native_guard.require_clear(BASE,RUNTIME)
 
     def worker_responding(self):
         if not self.listener_owned():
@@ -289,6 +315,7 @@ class ComfyBackend:
             return self._stop()
 
     def _stop(self):
+        owned=self.process
         if self.process is not None and self.process.poll() is None:
             child = self.process
             if child.stdin:
@@ -304,12 +331,26 @@ class ComfyBackend:
                 child.wait(timeout=1)
         self.process = None
         self.idle_released = True
+        if owned is not None and owned.poll() is not None:
+            native_guard.retire(BASE,RUNTIME)
 
     def maintain_worker(self):
         """Recover the private process, not Studio, if it exits unexpectedly."""
         with self.lifecycle_lock:
             if self.stopping.is_set():
                 return False
+            if native_guard.pending(BASE,RUNTIME) is not None:
+                if time.monotonic()<self.next_restart:return False
+                if self.recovery_attempts>=MAX_RECOVERY_ATTEMPTS:
+                    self.failure_reason=native_guard.RECOVERY_MESSAGE
+                    return False
+                self.recovery_attempts+=1
+                delay=RECOVERY_BACKOFF_SECONDS[self.recovery_attempts-1]
+                try:
+                    self.start()
+                    return True
+                finally:
+                    self.next_restart=time.monotonic()+delay
             if self.process is not None and self.process.poll() is None:
                 # Called only while Studio is idle. A failed probe is not proof
                 # the native queue is empty, so don't kill an unresponsive worker.
@@ -341,6 +382,7 @@ class ComfyBackend:
     def release_if_idle(self, seconds=IDLE_CLEANUP_SECONDS):
         """Ask ComfyUI to unload weights once per idle window."""
         with self.lifecycle_lock:
+            if native_guard.pending(BASE,RUNTIME) is not None:return False
             if self.process is None or self.process.poll() is not None:
                 return False
             if self.idle_released or time.monotonic() - self.last_activity < seconds:
@@ -367,6 +409,7 @@ class ComfyBackend:
     def yield_gpu_for_selection(self):
         """Allow the separate SAM process to start without stopping ComfyUI."""
         with self.lifecycle_lock:
+            native_guard.require_clear(BASE,RUNTIME)
             if self.process is None or self.process.poll() is not None:
                 return
             floor = 3 * 1024**3
@@ -390,6 +433,7 @@ class ComfyBackend:
 
     def reconcile_staged_inputs(self):
         with self.lifecycle_lock:
+            if native_guard.pending(BASE,RUNTIME) is not None:return 0
             if self.process is None or self.process.poll() is not None:
                 return 0
             now = time.monotonic()

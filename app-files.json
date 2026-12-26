@@ -280,8 +280,8 @@
     "sha256": "384c75c0ef1868382fbcd2d2c31c39fd4c79615b9632fb03b94c50c302b33a80"
   },
   "src/comfy_backend.py": {
-    "bytes": 34733,
-    "sha256": "1d729467c9fbaa222f02f2d7dba8d45abaa101c2a7ee639746ec614c6cd7ac91"
+    "bytes": 37066,
+    "sha256": "4185549424ee0f6b3e87f37b86a7bac0317817d83fd1995e2425c450e7a48fa4"
   },
   "src/comfy_child.py": {
     "bytes": 3313,
@@ -312,8 +312,12 @@
     "sha256": "610f4daf2f264b38a4d020bdc200604cab500c33ce39eb83fbf262cc218ffb97"
   },
   "src/kandinsky_backend.py": {
-    "bytes": 5343,
-    "sha256": "aea8b1c2ffe5457bfb524b9cf0ffbb9638c5606de6870db791f3f4da7a82b083"
+    "bytes": 8843,
+    "sha256": "a860c8a38acae4d44842325181cb6f0149746c642d4ecb0b62524f41c31fa153"
+  },
+  "src/kandinsky_integrity.py": {
+    "bytes": 4995,
+    "sha256": "5298a6d85716ddbc929617b8b6fb19ec3d37a4fcecddca38b442835495bc449b"
   },
   "src/local_pipeline.py": {
     "bytes": 5733,
@@ -334,6 +338,10 @@
   "src/media_migration.py": {
     "bytes": 8682,
     "sha256": "1623a13f455c52e7f0ba7ebda29bb250d3ff1002f5ed10421bc76291865df1dd"
+  },
+  "src/native_prompt_guard.py": {
+    "bytes": 2518,
+    "sha256": "6f4a65744bba059fbe9865ae16aaa628756a0bfd96e88a0289c503dbff27ba23"
   },
   "src/object_separation.py": {
     "bytes": 4407,
@@ -396,8 +404,8 @@
     "sha256": "a8a262db99b59b4ab573feaf4adad99b1d3916220e83211c12bfd4865d203aa0"
   },
   "src/studio_app.py": {
-    "bytes": 64209,
-    "sha256": "9a4384484c6613d5070b4c8efd0148bca93417794584b41d048740ca48f721b6"
+    "bytes": 64556,
+    "sha256": "95ba91feff848e02830f453e20fe511b62b94c76eca81dd7125799c916082189"
   },
   "src/studio_logging.py": {
     "bytes": 3266,
@@ -408,8 +416,8 @@
     "sha256": "0dd534eff043f83914f1d06a7f9dab363ecb7e358685734559ceb5141d167379"
   },
   "src/studio_readiness.py": {
-    "bytes": 6221,
-    "sha256": "7164acfd3621540f056fb5fca66525c3bc6e29e11afbb0626df4e4c5593a1d8a"
+    "bytes": 6562,
+    "sha256": "8e3013a89781f1394fd2aec86de9031114479bd9cf55791e9a26f01432ca60c8"
   },
   "src/studio_render_journal.py": {
     "bytes": 10045,

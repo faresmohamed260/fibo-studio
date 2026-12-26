@@ -28,6 +28,7 @@ import outpainting
 import segmentation
 import mask_feather
 import kandinsky_backend
+import native_prompt_guard as native_guard
 from asset_library import AssetStore, AssetAPI
 from workspace_media import input_path, private_folder, publish, publish_alias, result_path, result_target, workspace_source, publish_output, advance_output, retain_history, request_media_names, prepare_workspace_media,publish_public_upload
 from project_store import ProjectStore
@@ -398,8 +399,10 @@ class Studio:
         return instruction
 
     async def prepare_upscale(self, request):
+        if native_guard.pending(BASE,kandinsky_backend.COMFY) is not None:
+            return web.json_response({"ok":False,"error":native_guard.RECOVERY_MESSAGE},status=503)
         if not kandinsky_backend.ready():
-            return web.json_response({"ok": False}, status=503)
+            return web.json_response({"ok": False,"error":kandinsky_backend.readiness_reason() or "Kandinsky upscale model is not ready."}, status=503)
         if self.backend.process is None or self.backend.process.poll() is not None:
             return web.json_response({"ok": True, "sleeping": True})
         try:
@@ -419,7 +422,7 @@ class Studio:
         try:
             settings = (kandinsky_backend.validate_settings if is_upscale else validate_background_settings)(data.get("settings", {}))
             if is_upscale and not kandinsky_backend.ready():
-                return web.json_response({"error": "Kandinsky Q8 is still being installed."}, status=503)
+                return web.json_response({"error":kandinsky_backend.readiness_reason() or "Kandinsky upscale model is not ready."}, status=503)
             sources = data.get("sources", [data.get("source")])
             if not isinstance(sources, list) or not 1 <= len(sources) <= 32:
                 raise ValueError("Choose 1 to 32 source images.")
