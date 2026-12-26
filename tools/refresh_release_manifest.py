@@ -14,6 +14,7 @@ from first_run_release_setup import release_components
 from first_run_source_policy import public_components
 sys.path.insert(0,str(SOURCE/"src"))
 from pixel_policy import browser_policy
+from build_web import verify_source
 
 def canonical(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=True).encode("ascii")
@@ -32,6 +33,7 @@ def main():
     # The browser embeds a policy generated from the authoritative Python owner;
     # refuse release pinning if the shipped bundle and policy have drifted.
     web=SOURCE/"web"
+    verify_source(web)  # Refuse artifact drift before any release pins are written.
     web_release=json.loads((web/"release.json").read_text(encoding="utf-8"))
     module=web/web_release["module"]
     text=module.read_text(encoding="utf-8")

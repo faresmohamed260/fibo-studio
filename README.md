@@ -16,3 +16,9 @@ This is an unofficial Studio integration, not an official BRIA or ComfyUI produc
 
 ## Verification
 The Windows candidate passed a fresh standard-account native Pinokio Install, editor save/reopen/export, four actual GPU edits, graceful Stop, Repair with preserved project files, same-revision Update, restart, and final Stop. Verified local payloads were used to conserve bandwidth; public source accessibility and hashes were checked separately. No claim of different-machine, Linux or macOS qualification, or a full uninterrupted Internet install.
+
+### Developer frontend release gate
+
+Edit version-controlled inputs in `frontend/`, never generated JS or HTML. Build into a new external directory with `python -B tools/build_web.py build <directory>` and replace only the reviewed candidate's `studio-source/web` with that output. Use `python -B tools/build_web.py verify-source studio-source/web` to prove the exact build. Refresh release pins with the existing reviewed source revision arguments; the tool rejects source/artifact drift before writing either manifest. Install and update still use prebuilt, hash-pinned artifacts.
+
+Before native Pinokio qualification or publication, run `python -B tools/verify_frontend_release.py --artifacts <new-external-directory>` using the existing Studio Python environment, Node.js and a compatible Chromium (set FIBO_QA_CHROME if needed). A successful gate produces passed.json identifying the exact module and manifests. It runs the source and terminal contract checks and the full browser visual suite; missing or changed baselines, skipped/incomplete checks and changed candidate bytes are failures. Do not record new baselines to bypass a failure. Review screenshot differences with the owner before updating references. Run the existing backend regression and native Pinokio gates separately. Never alter model/runtime mirrors for a frontend release.

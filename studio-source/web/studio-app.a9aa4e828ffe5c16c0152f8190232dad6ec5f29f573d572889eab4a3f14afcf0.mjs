@@ -5746,6 +5746,9 @@ const $ = (id) => document.getElementById(id);
       serverQueue = serverQueue.filter(job => job.id !== id);
       saveQueue();
       drawQueue();
+      // The terminal receipt has released its queue ownership. Refresh stage
+      // and controls together, after removal, so no finished job blocks them.
+      renderStatus();
     }
   }
 

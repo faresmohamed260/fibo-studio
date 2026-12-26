@@ -1,0 +1,9 @@
+// Start the current layout and its controls within a single browser task.
+function studioPromptProcessing(){
+  try{const saved=localStorage.getItem("fibo-prompt-processing-v1");return ["off","gemini-cloud"].includes(saved)?saved:"qwen"}catch{return "qwen"}
+}
+const layout = document.getElementById("studio-layout");
+const workspaceNodes = Array.from(layout.content.childNodes);
+try {
+  document.body.append(layout.content);
+

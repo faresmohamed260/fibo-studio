@@ -573,14 +573,14 @@
   },
   "web/release.json": {
     "bytes": 716,
-    "sha256": "4c55d5ab3261e450c9b9b1d9d1ab538a094fd6ae9c331cad5e8ba2528ffa03e0"
+    "sha256": "b1dfc3e347c98a84a13e21ef007fc9243f842cf1644adc092a8e99a6c400d62f"
   },
-  "web/studio-app.2e0693e6f0ff8dffc924cced2f1afcb06f298350a1428b8d8fc3a69316fcfaca.mjs": {
-    "bytes": 823400,
-    "sha256": "2e0693e6f0ff8dffc924cced2f1afcb06f298350a1428b8d8fc3a69316fcfaca"
+  "web/studio-app.a9aa4e828ffe5c16c0152f8190232dad6ec5f29f573d572889eab4a3f14afcf0.mjs": {
+    "bytes": 823579,
+    "sha256": "a9aa4e828ffe5c16c0152f8190232dad6ec5f29f573d572889eab4a3f14afcf0"
   },
   "web/studio.html": {
     "bytes": 329870,
-    "sha256": "000c6e358ebbf9c0d3140f8bcd212ab10a832143519962f2e8c540f8c4fe7029"
+    "sha256": "7839b0c08ac36eee5f73048d452a223ba0c50d02e5d9cbce3d806dfde01f8823"
   }
 }

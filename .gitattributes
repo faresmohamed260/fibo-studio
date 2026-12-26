@@ -1,2 +1,8 @@
 # Keep hashed Studio release source byte-exact across Git checkouts.
 studio-source/** -text
+
+# Canonical frontend source is LF-normalized; binary fixtures are exact.
+frontend/**/*.part text eol=lf
+frontend/studio.html text eol=lf
+frontend/example_images/** -text
+

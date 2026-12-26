@@ -1,0 +1,58 @@
+/** State-only editing policies. The Studio UI supplies IO and applies model changes. */
+function createEditorHistory({ historyValue, compositionHistoryContent }) {
+  function resetLayerHistory(stack,origin,target,canvas){
+    // Preserve unrelated document fields and layer additions/deletions. Rewrite the
+    // target only where it exists, so crossing an old state can't recover its edits.
+    const fits=(snapshot)=>{
+      const layers=snapshot.layers.filter(l=>!l.referenceOnly);
+      const l=layers[0],c=snapshot.canvas;
+      return layers.length===1&&l.id===target.id&&l.path&&!l.placement&&c?.manual===false&&
+        c.width===l.width&&c.height===l.height;
+    };
+    let previous=origin,rebased={...origin,canvas,layers:origin.layers.map(l=>l.id===target.id?target:l)};
+    const kept=[];
+    for(let i=stack.length-1;i>=0;i--){
+      const entry=stack[i],snapshot=entry.state;
+      const carryCanvas=historyValue(snapshot.canvas||null)===historyValue(previous.canvas||null)||
+        (fits(previous)&&fits(snapshot));
+      const state={...snapshot,canvas:carryCanvas?rebased.canvas:snapshot.canvas,
+        layers:snapshot.layers.map(l=>l.id===target.id?structuredClone(target):l)};
+      if(compositionHistoryContent(state)!==compositionHistoryContent(rebased))kept.push({...entry,state});
+      previous=snapshot;rebased=state;
+    }
+    return kept.reverse();
+  }
+  function step(from,to,current){
+    const effect=compositionHistoryContent(current);
+    let entry=from.pop(),pruned=false;
+    while(entry&&compositionHistoryContent(entry.state)===effect){pruned=true;entry=from.pop();}
+    if(entry)to.push({label:entry.label,state:current});
+    return {entry,pruned};
+  }
+  function record(undo,redo,label,state){undo.push({label,state});redo.length=0;}
+  return {record,step,resetLayer:resetLayerHistory};
+}
+async function persistEditorSnapshot({snapshot,project,title,materialize,request,json}){
+  await materialize(snapshot);
+  return title!==undefined
+    ?request("/studio",json("POST",{name:title,snapshot}))
+    :request("/"+project.id+"/studio",json("PUT",{expected_revision:project.revision,snapshot}));
+}
+
+function createDocumentCommands({ snapshot, content, record }) {
+  return {
+    commit(label, apply) {
+      const before = snapshot();
+      apply();
+      if (content(before) === content(snapshot())) return false;
+      record(label, before);
+      return true;
+    },
+    // The history owner has already decided how to change the stacks for
+    // Undo, Redo and Layer Reset. Applying those states must not record again.
+    applyHistory(apply) { apply(); },
+    hydrate(apply) { apply(); },
+    // A saved path replaces the transient ID for the same pixels, not an edit.
+    applyPersistedReference(apply) { apply(); },
+  };
+}
